@@ -168,17 +168,23 @@ export default function Connexion() {
         </p>
         <ol className="etapes">
           <li><div>
-            <h2>Ouvre PRONOTE</h2>
-            <p>Retiens d’abord ce code, il va te servir :</p>
-            <p className="code-pronote"><mark className="fluo">{code}</mark></p>
-            <p>Puis connecte-toi comme d’habitude (ENT, ÉduConnect…). C’est le vrai site : Sèchepas ne voit pas ton mot de passe.</p>
-            <a className="bouton" href={pageAvecQr(etablissement)} target="_blank" rel="noopener noreferrer">Ouvrir PRONOTE <Icone nom="lien" taille={20} /></a>
-            <p className="aide">Tu tombes sur l’accueil de l’ENT ? Reviens ici et rappuie sur le bouton.</p>
+            <h2>Connecte-toi</h2>
+            <p>C’est le vrai site (ENT, ÉduConnect…) : Sèchepas ne voit pas ton mot de passe.</p>
+            <a className="bouton" href={pageAvecQr(etablissement)} target="_blank" rel="noopener noreferrer">Me connecter <Icone nom="lien" taille={20} /></a>
+            <p>Dès que tu vois PRONOTE ou l’accueil de l’ENT, <strong>reviens ici</strong>.</p>
           </div></li>
           <li><div>
-            <h2>Touche le petit QR code vert</h2>
+            <h2>Affiche ton QR code</h2>
+            <p>Retiens ce code, PRONOTE va te le demander :</p>
+            <p className="code-pronote"><mark className="fluo">{code}</mark></p>
+            <a className="bouton" href={pageAvecQr(etablissement)} target="_blank" rel="noopener noreferrer">Ouvrir la page du QR code <Icone nom="lien" taille={20} /></a>
             <Repere />
-            <p>Il est tout en haut, à droite de ton nom. Zoome si c’est petit. Mets <strong>{code}</strong>, puis « Générer le QR Code ».</p>
+            <p>Touche le petit QR code vert, tout en haut, à droite de ton nom. Zoome si c’est petit. Mets <strong>{code}</strong>, puis « Générer le QR Code ».</p>
+            <details>
+              <summary>Je ne vois pas le petit QR code</summary>
+              <p>Si le haut de la page est tout vert, c’est la version téléphone : elle n’a pas de QR code. Reviens ici et rappuie sur « Ouvrir la page du QR code ».</p>
+              {estInstallee() && <p>On te redemande de te connecter à chaque fois ? Ouvre <strong>{location.host}</strong> dans {estApple() ? "Safari" : "ton navigateur"}, pas depuis l’icône de l’écran d’accueil, et recommence.</p>}
+            </details>
           </div></li>
           <li><div>
             <h2>Fais une capture d’écran</h2>

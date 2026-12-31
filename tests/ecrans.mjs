@@ -169,10 +169,19 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await verifier(page, "connexion-etablissement");
   await page.type('input[type="search"]', "jean moulin");
   await cliquer(page, "Collège Jean Moulin");
-  await attendre(page, "Ouvrir PRONOTE");
+  await attendre(page, "Ouvrir la page du QR code");
   await verifier(page, "connexion-etapes");
   await page.screenshot({ path: "captures/connexion-etapes-entier.png", fullPage: true });
-  assert.equal(await page.$eval("ol a", a => a.href), "https://demo.index-education.net/pronote/eleve.html?fd=1");
+  await Promise.all([
+    page.browserContext().waitForTarget(cible => cible.type() === "page" && cible !== page.target(), { timeout: 10_000 }),
+    page.click("ol a"),
+  ]);
+  for (const autre of await page.browserContext().pages()) if (autre !== page) await autre.close();
+  await page.bringToFront();
+  assert.deepEqual(await page.$$eval("ol a", liens => liens.map(a => a.href)), Array(2).fill("https://demo.index-education.net/pronote/eleve.html?fd=1"));
+  await cliquer(page, "Je ne vois pas");
+  await verifier(page, "connexion-aide");
+  await page.screenshot({ path: "captures/connexion-etapes-entier.png", fullPage: true });
   pronote.pin = await page.$eval(".code-pronote", code => code.textContent);
   assert.match(pronote.pin, /^[1-9]{4}$/);
   await page.reload({ waitUntil: "networkidle0" });

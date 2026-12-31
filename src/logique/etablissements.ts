@@ -77,7 +77,9 @@ export function filtrer(liste: Etablissement[], recherche: string): Etablissemen
 /**
  * La version ordinateur de l'espace élève, la seule qui ait le QR code. Sans
  * « fd=1 », PRONOTE renvoie les téléphones vers sa version mobile. Si
- * l'établissement passe par un ENT, PRONOTE y envoie d'abord l'élève.
+ * l'établissement passe par un ENT, PRONOTE y envoie d'abord l'élève. Certains
+ * ENT oublient alors cette adresse et ouvrent la version mobile : d'où les deux
+ * boutons de l'écran de connexion, un pour se connecter, un pour revenir ici.
  */
 export const pageAvecQr = ({ url }: Etablissement) => `${url}/eleve.html?fd=1`;
 
