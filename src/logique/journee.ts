@@ -1,0 +1,66 @@
+import { type Course, CourseStatus } from "@/services/shared/timetable";
+import { duree, heure, joursEntre, jourRelatif } from "@/utils/dates";
+import { getShortSubjectName } from "@/utils/subjects/name";
+
+/** La phrase en tête de l'accueil : « Maths dans 12 min, salle B 204. » */
+export interface Phrase {
+  debut: string;
+  salle?: string;
+  precision?: string;
+}
+
+export const aLieu = (cours: Course) => cours.status !== CourseStatus.CANCELED;
+
+const TROIS_HEURES = 3 * 60 * 60 * 1000;
+const majuscule = (texte: string) => texte.charAt(0).toUpperCase() + texte.slice(1);
+
+export function coursEnCours(cours: Course[], maintenant: Date) {
+  return cours.find(c => aLieu(c) && c.from <= maintenant && maintenant < c.to);
+}
+
+export function prochainCours(cours: Course[], maintenant: Date) {
+  return cours.filter(aLieu).sort((a, b) => a.from.getTime() - b.from.getTime()).find(c => c.from > maintenant);
+}
+
+const nommer = (cours: Course) => {
+  const matiere = getShortSubjectName(cours.subject);
+  return cours.status === CourseStatus.EVALUATED ? `Contrôle de ${matiere}` : matiere;
+};
+
+export function phraseDuMoment(cours: Course[], maintenant: Date): Phrase {
+  const actuel = coursEnCours(cours, maintenant);
+  const suivant = prochainCours(cours, maintenant);
+
+  if (actuel) {
+    const enchaine = suivant && joursEntre(maintenant, suivant.from) === 0;
+    return {
+      debut: `${nommer(actuel)} jusqu’à ${heure(actuel.to)}`,
+      salle: actuel.room,
+      precision: enchaine
+        ? `Ensuite, ${getShortSubjectName(suivant.subject)} à ${heure(suivant.from)}${suivant.room ? ` en ${suivant.room}` : ""}.`
+        : "Après, c’est fini pour aujourd’hui.",
+    };
+  }
+  if (!suivant) return { debut: "Aucun cours en vue", precision: "Profite, ça ne dure jamais." };
+
+  // Le cas qui change une matinée : le premier cours de la journée saute.
+  const saute = cours.find(c => !aLieu(c) && joursEntre(c.from, suivant.from) === 0 && c.from < suivant.from
+    && !cours.some(autre => aLieu(autre) && joursEntre(autre.from, c.from) === 0 && autre.from < c.from));
+  const precision = saute
+    ? `${getShortSubjectName(saute.subject)} de ${heure(saute.from)} est annulé. Rendors-toi.`
+    : suivant.teacher ? `Avec ${suivant.teacher}, jusqu’à ${heure(suivant.to)}.` : undefined;
+
+  const attente = suivant.from.getTime() - maintenant.getTime();
+  if (attente < TROIS_HEURES && joursEntre(maintenant, suivant.from) === 0) {
+    return { debut: `${nommer(suivant)} dans ${duree(attente)}`, salle: suivant.room, precision };
+  }
+  const quand = joursEntre(maintenant, suivant.from) === 0 ? "" : `${majuscule(jourRelatif(suivant.from, maintenant))}, `;
+  return { debut: `${quand}${nommer(suivant)} à ${heure(suivant.from)}`, salle: suivant.room, precision };
+}
+
+/** Les cours du jour, ou ceux du prochain jour de classe si la journée est finie. */
+export function journeeAMontrer(cours: Course[], maintenant: Date): { jour: Date; cours: Course[] } | null {
+  const actuel = coursEnCours(cours, maintenant) ?? prochainCours(cours, maintenant);
+  if (!actuel) return null;
+  return { jour: actuel.from, cours: cours.filter(c => joursEntre(c.from, actuel.from) === 0) };
+}

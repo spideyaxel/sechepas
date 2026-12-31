@@ -1,0 +1,48 @@
+/**
+ * Tout ce que Sèchepas retient vit ici, dans IndexedDB, sur l'appareil.
+ * IndexedDB garde les dates telles quelles et n'est pas limité à 5 Mo.
+ */
+const NOM = "sechepas";
+const TABLE = "donnees";
+
+let ouverture: Promise<IDBDatabase> | null = null;
+
+function ouvrir(): Promise<IDBDatabase> {
+  return (ouverture ??= new Promise((resolve, reject) => {
+    const demande = indexedDB.open(NOM, 1);
+    demande.onupgradeneeded = () => demande.result.createObjectStore(TABLE);
+    demande.onsuccess = () => {
+      const base = demande.result;
+      // Un autre onglet efface tout : on lâche la base pour ne pas le bloquer.
+      base.onversionchange = () => {
+        base.close();
+        ouverture = null;
+      };
+      resolve(base);
+    };
+    demande.onerror = () => reject(demande.error);
+  }));
+}
+
+async function executer<T>(mode: IDBTransactionMode, action: (table: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const base = await ouvrir();
+  return new Promise((resolve, reject) => {
+    const transaction = base.transaction(TABLE, mode);
+    const demande = action(transaction.objectStore(TABLE));
+    transaction.oncomplete = () => resolve(demande.result);
+    transaction.onerror = transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+export const lire = <T>(cle: string): Promise<T | undefined> => executer<T | undefined>("readonly", table => table.get(cle));
+export const ecrire = (cle: string, valeur: unknown): Promise<unknown> => executer("readwrite", table => table.put(valeur, cle));
+
+export async function toutEffacer(): Promise<void> {
+  // Vider d'abord : même si un onglet retarde la suppression, plus rien n'est lisible.
+  await executer("readwrite", table => table.clear());
+  (await ouvrir()).close();
+  ouverture = null;
+  indexedDB.deleteDatabase(NOM);
+  localStorage.clear();
+  sessionStorage.clear();
+}
