@@ -50,7 +50,7 @@ Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement,
 ### Sécurité
 
 - **Relais** : HTTPS seulement, deux types d'adresses acceptés (la page `mobile.eleve.html` et `appelfonction`), adresses locales et privées refusées après résolution DNS, connexion à l'adresse vérifiée, aucune redirection suivie, réponse limitée à 4 Mo.
-- **Accès** : uniquement les demandes du site (origine et `Sec-Fetch-Site`). Ça bloque les autres sites. Un programme hors navigateur peut imiter ces en-têtes, d'où la limite : environ 300 demandes par minute et par adresse IP, large car tout un lycée peut partager la même.
+- **Accès** : uniquement les demandes du site (origine et `Sec-Fetch-Site`). Ça bloque les autres sites. Un programme hors navigateur peut imiter ces en-têtes, d'où la limite : 300 demandes par minute et par adresse IP, un peu plus lors d'une rafale. Elle est large, car tout un lycée peut partager la même adresse.
 - **Rien n'est enregistré** : ni base, ni fichier, ni `console.log`. Les demandes passent dans le corps d'un `POST`, donc rien de personnel dans les adresses que Vercel peut journaliser. Le relais voit les messages passer : PRONOTE ne les chiffre pas toujours en plus du HTTPS.
 - **Seule trace** : au-delà de 20 demandes par minute, un compteur partagé entre instances (Runtime Cache de Vercel), rangé sous une empreinte de l'adresse IP. Il s'efface en une minute.
 - **Sur l'appareil** : IndexedDB. « Se déconnecter » efface tout, dans tous les onglets.
