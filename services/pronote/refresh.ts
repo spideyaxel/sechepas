@@ -1,148 +1,150 @@
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
 import {
   AccountKind,
-  AuthenticateError,
   BusyPageError,
   createSessionHandle,
+  DoubleAuthMode,
+  finishLoginManually,
+  loginQrCode,
   loginToken,
   PageUnavailableError,
+  type RefreshInformation,
+  securityCheckPIN,
   SecurityError,
-  SessionHandle,
+  securitySave,
+  securitySource,
+  type SessionHandle,
   SuspendedIPError,
-  TokenAuthenticationParams,
-  UnreachableError,
 } from "@blockshub/pawnote-lts";
 
-import { SecurityChallengeError } from "@/services/errors/SecurityChallengeError";
-import { useAccountStore } from "@/stores/account";
-import { Auth } from "@/stores/account/types";
 import { customFetcher } from "@/utils/pronote/fetcher";
-import { warn } from "@/utils/logger/logger";
+import type { CodeQr } from "@/utils/pronote/qrcode";
+
+/** De quoi rouvrir une session. Aussi sensible qu'un mot de passe. */
+export interface Identifiants {
+  url: string;
+  username: string;
+  token: string;
+  deviceUUID: string;
+  navigatorIdentifier?: string;
+}
+
+/** Là où vivent les identifiants : l'appareil de l'élève. */
+export interface Coffre {
+  lire: () => Promise<Identifiants | null>;
+  ecrire: (identifiants: Identifiants) => Promise<void>;
+}
+
+/** Demande à l'élève le code PIN de sécurité de son compte (double authentification). */
+export type DemanderPin = (dejaRefuse: boolean) => Promise<string>;
+
+export class IdentifiantsPerdus extends Error {
+  override name = "IdentifiantsPerdus";
+}
+/** Le compte impose un réglage (mot de passe, double authentification) à faire dans PRONOTE. */
+export class ReglageRequis extends Error {
+  override name = "ReglageRequis";
+}
 
 const MAX_ATTEMPTS = 2;
-const RETRY_BASE_DELAY_MS = 2000;
+const RETRY_DELAY_MS = 2000;
 const SUSPENSION_COOLDOWN_MS = 30 * 60 * 1000;
+const NOM_APPAREIL = "Sèchepas";
 
 let suspendedUntil = 0;
 
-export const getPronoteSuspensionRemaining = (): number =>
-  Math.max(0, suspendedUntil - Date.now());
+const isSafeToRetry = (e: unknown): boolean => e instanceof BusyPageError || e instanceof PageUnavailableError;
 
-const isSafeToRetry = (e: unknown): boolean =>
-  e instanceof UnreachableError ||
-  e instanceof BusyPageError ||
-  e instanceof PageUnavailableError;
+const versIdentifiants = (refresh: RefreshInformation, deviceUUID: string): Identifiants => ({
+  url: refresh.url,
+  username: refresh.username,
+  token: refresh.token,
+  navigatorIdentifier: refresh.navigatorIdentifier,
+  deviceUUID,
+});
 
-const readStoredAuth = (serviceId: string, fallback: Auth): Auth => {
-  for (const account of useAccountStore.getState().accounts) {
-    const service = account.services.find(s => s.id === serviceId);
-    if (service) {
-      return service.auth;
-    }
+async function passerSecurite(session: SessionHandle, erreur: SecurityError, demanderPin: DemanderPin) {
+  const { handle } = erreur;
+  if (handle.shouldCustomPassword || handle.shouldCustomDoubleAuth) throw new ReglageRequis();
+
+  await securitySource(session, NOM_APPAREIL);
+  if (handle.shouldEnterPIN) {
+    let pin = await demanderPin(false);
+    while (!(await securityCheckPIN(session, pin))) pin = await demanderPin(true);
+    await securitySave(session, handle, { pin, deviceName: NOM_APPAREIL });
+  } else {
+    await securitySave(session, handle, {
+      mode: DoubleAuthMode.MGDA_NotificationSeulement,
+      deviceName: NOM_APPAREIL,
+    });
   }
 
-  return fallback;
-};
-
-const buildTokenParams = (stored: Auth, deviceUUID: string): TokenAuthenticationParams => {
-  const url = String(
-    stored.additionals?.["url"] || stored.additionals?.["instanceURL"] || ""
-  );
-  const token = String(stored.additionals?.["token"] || stored.accessToken || "");
-  const username = String(stored.additionals?.["username"] || "");
-
-  if (!url || !token || !username) {
-    throw new AuthenticateError(
-      "Stored PRONOTE credentials are incomplete, the account has to be linked again."
-    );
-  }
-
-  return {
-    ...stored.additionals,
-    url,
-    token,
-    username,
-    kind: (stored.additionals?.["kind"] as AccountKind) || AccountKind.STUDENT,
-    deviceUUID,
-  } as TokenAuthenticationParams;
-};
-
-const refreshInFlight = new Map<string, Promise<{auth: Auth, session: SessionHandle}>>();
-
-// PRONOTE tokens are single-use: two logins with the same token make the second one
-// fail and look like a logout. Every caller for an account shares the same login.
-export function refreshPronoteAccount(
-  accountId: string,
-  credentials: Auth
-): Promise<{auth: Auth, session: SessionHandle}> {
-  const pending = refreshInFlight.get(accountId);
-  if (pending) {
-    return pending;
-  }
-
-  const task = loginWithStoredToken(accountId, credentials).finally(() => {
-    refreshInFlight.delete(accountId);
-  });
-  refreshInFlight.set(accountId, task);
-  return task;
+  const { authentication, identity, initialUsername } = handle.context;
+  return finishLoginManually(session, authentication, identity, initialUsername);
 }
 
-async function loginWithStoredToken(
-  accountId: string,
-  credentials: Auth
-): Promise<{auth: Auth, session: SessionHandle}> {
-  const suspensionRemaining = getPronoteSuspensionRemaining();
-  if (suspensionRemaining > 0) {
-    warn(
-      `Pronote authentication is on cooldown for ${Math.ceil(suspensionRemaining / 1000)}s, not sending a new login.`
-    );
-    throw new SuspendedIPError();
+function verifierSuspension() {
+  if (Date.now() < suspendedUntil) throw new SuspendedIPError();
+}
+
+function noterSuspension(erreur: unknown) {
+  if (erreur instanceof SuspendedIPError) suspendedUntil = Date.now() + SUSPENSION_COOLDOWN_MS;
+}
+
+/** Première connexion, avec le QR code et le code PIN choisi en le créant. */
+export async function connecterAvecQr(qr: CodeQr, pin: string, coffre: Coffre, demanderPin: DemanderPin): Promise<SessionHandle> {
+  verifierSuspension();
+  const session = createSessionHandle(customFetcher);
+  const deviceUUID = crypto.randomUUID();
+  let refresh: RefreshInformation;
+  try {
+    refresh = await loginQrCode(session, { qr, pin, deviceUUID });
+  } catch (erreur) {
+    noterSuspension(erreur);
+    if (!(erreur instanceof SecurityError)) throw erreur;
+    refresh = await passerSecurite(session, erreur, demanderPin);
   }
+  await coffre.ecrire(versIdentifiants(refresh, deviceUUID));
+  return session;
+}
 
-  let lastError: unknown;
+// Un jeton PRONOTE ne sert qu'une fois : deux connexions avec le même jeton font
+// échouer la seconde et ressemblent à une déconnexion. Papillon partage la
+// connexion en cours ; sur le web, il faut aussi se mettre d'accord entre onglets.
+const chacunSonTour = <T>(tache: () => Promise<T>): Promise<T> =>
+  "locks" in navigator ? navigator.locks.request("sechepas-connexion", tache) as Promise<T> : tache();
 
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const handle = createSessionHandle(customFetcher);
-    // The caller's copy can be outdated if another login already rotated the token
-    const stored = readStoredAuth(accountId, credentials);
-    const deviceUUID = String(stored.additionals?.["deviceUUID"] || "");
-    const loginParams = buildTokenParams(stored, deviceUUID);
+export function rouvrirSession(coffre: Coffre, demanderPin: DemanderPin): Promise<SessionHandle> {
+  return chacunSonTour(async () => {
+    verifierSuspension();
+    let lastError: unknown;
 
-    try {
-      const refresh = await loginToken(handle, loginParams);
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      if (attempt > 0) await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS));
+      // Relu à chaque essai : un autre onglet a pu renouveler le jeton.
+      const stored = await coffre.lire();
+      if (!stored) throw new IdentifiantsPerdus();
+      const session = createSessionHandle(customFetcher);
 
-      const auth: Auth = {
-        accessToken: refresh.token,
-        refreshToken: refresh.token,
-        additionals: {
-          ...refresh,
-          instanceURL: refresh.url,
-          deviceUUID,
-        },
-      };
-
-      useAccountStore.getState().updateServiceAuthData(accountId, auth);
-
-      return { auth, session: handle };
-    } catch (e) {
-      if (e instanceof SecurityError) {
-        throw new SecurityChallengeError(e, handle, deviceUUID);
-      }
-
-      if (e instanceof SuspendedIPError) {
-        suspendedUntil = Date.now() + SUSPENSION_COOLDOWN_MS;
-        warn("Pronote suspended this IP, pausing every authentication for 30 minutes.");
-        throw e;
-      }
-
-      lastError = e;
-      if (!isSafeToRetry(e)) {
-        throw e;
-      }
-      if (attempt < MAX_ATTEMPTS - 1) {
-        await new Promise(r => setTimeout(r, RETRY_BASE_DELAY_MS * 4 ** attempt));
+      try {
+        let refresh: RefreshInformation;
+        try {
+          refresh = await loginToken(session, { ...stored, kind: AccountKind.STUDENT });
+        } catch (erreur) {
+          if (!(erreur instanceof SecurityError)) throw erreur;
+          refresh = await passerSecurite(session, erreur, demanderPin);
+        }
+        await coffre.ecrire(versIdentifiants(refresh, stored.deviceUUID));
+        return session;
+      } catch (erreur) {
+        noterSuspension(erreur);
+        lastError = erreur;
+        if (!isSafeToRetry(erreur)) throw erreur;
       }
     }
-  }
-
-  throw lastError;
+    throw lastError;
+  });
 }

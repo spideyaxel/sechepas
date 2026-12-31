@@ -1,16 +1,13 @@
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
 import { Attachment } from "@/services/shared/attachment";
-import { GenericInterface } from "@/services/shared/types";
-import { SkillChipLevel } from "@/ui/components/SkillChip";
 
-export interface PeriodGrades extends GenericInterface {
+export interface PeriodGrades {
   studentOverall: GradeScore;
   classAverage: GradeScore;
   subjects: Subject[];
-  modules?: Subject[];
-  rank?: GradeScore;
-  features?: {
-    [key: string]: any;
-  };
 }
 
 export interface Subject {
@@ -22,11 +19,9 @@ export interface Subject {
   minimum?: GradeScore;
   outOf: GradeScore;
   grades?: Grade[];
-  credits?: GradeScore;
-  rank?: GradeScore;
 }
 
-export interface Grade extends GenericInterface {
+export interface Grade {
   id: string;
   subjectId: string;
   subjectName: string;
@@ -42,14 +37,6 @@ export interface Grade extends GenericInterface {
   averageScore?: GradeScore;
   minScore?: GradeScore;
   maxScore?: GradeScore;
-  rank?: GradeScore;
-  skills?: SkillScore[];
-}
-
-export interface SkillScore {
-  name: string;
-  description: string;
-  score: string | SkillChipLevel;
 }
 
 export interface GradeScore {
@@ -58,9 +45,9 @@ export interface GradeScore {
   disabled?: boolean;
 }
 
-export interface Period extends GenericInterface {
-  name: string
-  id?: string
-  start: Date
-  end: Date
+export interface Period {
+  name: string;
+  id: string;
+  start: Date;
+  end: Date;
 }

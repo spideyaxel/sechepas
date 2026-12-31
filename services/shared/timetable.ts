@@ -1,12 +1,8 @@
-import { Attachment } from "@/services/shared/attachment";
-import { GenericInterface } from "@/services/shared/types";
-
-export interface CourseDay {
-  date: Date;
-  courses: Course[];
-}
-
-export interface Course extends GenericInterface {
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
+export interface Course {
   subject: string;
   id: string;
   type: CourseType;
@@ -20,14 +16,6 @@ export interface Course extends GenericInterface {
   status?: CourseStatus;
   customStatus?: string;
   url?: string;
-  resourceId?: string;
-}
-
-export interface CourseResource {
-  title?: string;
-  description?: string;
-  category: number;
-  attachments: Attachment[]
 }
 
 export enum CourseType {

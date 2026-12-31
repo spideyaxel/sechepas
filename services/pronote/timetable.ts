@@ -1,8 +1,10 @@
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
 import {
   parseTimetable,
-  resource,
   SessionHandle,
-  TabLocation,
   TimetableClassActivity,
   TimetableClassDetention,
   TimetableClassLesson,
@@ -10,20 +12,12 @@ import {
   translateToWeekNumber,
 } from "@blockshub/pawnote-lts";
 
-import { Course, CourseDay, CourseResource, CourseStatus, CourseType } from "@/services/shared/timetable";
-import { error } from "@/utils/logger/logger";
+import { Course, CourseStatus, CourseType } from "@/services/shared/timetable";
 
-export async function fetchPronoteWeekTimetable(
-  session: SessionHandle,
-  accountId: string,
-  weekNumberRaw: number,
-  date: Date
-): Promise<CourseDay[]> {
-  if (!session) {
-    error("Session is undefined", "fetchPronoteTimetable");
-  }
-
+/** Les cours de la semaine qui contient `date`, triés par heure de début. */
+export async function fetchPronoteWeekTimetable(session: SessionHandle, date: Date): Promise<Course[]> {
   const weekNumber = translateToWeekNumber(date, session.instance.firstMonday);
+  if (weekNumber < 1 || date > session.instance.lastDate) return [];
   const timetable = await timetableFromWeek(session, weekNumber);
 
   parseTimetable(session, timetable, {
@@ -32,27 +26,10 @@ export async function fetchPronoteWeekTimetable(
     withPlannedClasses: true,
   });
 
-  const mappedCourses = mapCourses(accountId, timetable.classes);
-  const dayMap: Record<string, Course[]> = {};
-
-  for (const course of mappedCourses) {
-    const dayKey = course.from.toISOString().split("T")[0];
-    dayMap[dayKey] = dayMap[dayKey] || [];
-    dayMap[dayKey].push(course);
-  }
-
-  for (const day in dayMap) {
-    dayMap[day].sort((a, b) => a.from.getTime() - b.from.getTime());
-  }
-
-  return Object.entries(dayMap).map(([day, courses]) => ({
-    date: new Date(day),
-    courses
-  }));
+  return mapCourses(timetable.classes).sort((a, b) => a.from.getTime() - b.from.getTime());
 }
 
 const mapCourses = (
-  accountId: string,
   courses: (
     | TimetableClassLesson
     | TimetableClassDetention
@@ -67,11 +44,10 @@ const mapCourses = (
       to: c.endDate,
       backgroundColor: c.backgroundColor,
       additionalInfo: c.notes,
-      createdByAccount: accountId
     }
     if (c.is === "lesson") {
       courseList.push({
-        subject: c.subject!.name,
+        subject: c.subject?.name ?? c.notes ?? "Cours",
         id: c.id,
         type: CourseType.LESSON,
         room: c.classrooms.join(", "),
@@ -79,14 +55,14 @@ const mapCourses = (
         group: c.groupNames.join(", "),
         status: mapCourseStatus(c),
         customStatus: c.status,
-        resourceId: c.lessonResourceID,
+        url: c.virtualClassrooms[0],
         ...baseCourse
       });
     } else if (c.is === "detention") {
       courseList.push({
         id: c.id,
         type: CourseType.DETENTION,
-        subject: c.title ?? "Detention",
+        subject: c.title ?? "Retenue",
         room: c.classrooms.join(", "),
         ...baseCourse
       });
@@ -103,42 +79,11 @@ const mapCourses = (
   return courseList;
 };
 
-export async function fetchPronoteCourseResources(
-  session: SessionHandle,
-  course: Course
-): Promise<CourseResource[]> {
-  if (!session) {
-    error("Session is undefined", "fetchPronoteCourseResources");
-  }
-
-  const timetableTab = session.user.resources[0].tabs.get(
-    TabLocation.Timetable
-  );
-  if (!timetableTab) {
-    error("Timetable tab not found in session", "fetchPronoteCourseResources");
-  }
-
-  if (!course.resourceId) {
-    error("Course resource ID is undefined", "fetchPronoteCourseResources");
-  }
-
-  const resources = (await resource(session, course.resourceId!)).contents;
-
-  return resources.map(r => ({
-    title: r.title,
-    description: r.description,
-    category: r.category,
-    attachments: r.files.map(a => ({
-      type: a.kind,
-      name: a.name,
-      url: a.url,
-      createdByAccount: session.user.resources[0].id
-    }))
-  }))
-}
-
 const mapCourseStatus = (course: TimetableClassLesson): CourseStatus | undefined => {
-  // eslint-disable-next-line default-case
+  if (course.canceled) {
+    return CourseStatus.CANCELED;
+  }
+
   switch (course.status) {
   case "Cours annulé":
   case "Prof. absent":
@@ -152,5 +97,11 @@ const mapCourseStatus = (course: TimetableClassLesson): CourseStatus | undefined
     return CourseStatus.EVALUATED;
   }
 
-  return undefined
+  // Tout autre libellé de PRONOTE signale un changement : « Cours modifié »,
+  // « Changement de salle », « Remplacement »…
+  if (course.status) {
+    return CourseStatus.EDITED;
+  }
+
+  return course.virtualClassrooms.length > 0 ? CourseStatus.ONLINE : undefined;
 };

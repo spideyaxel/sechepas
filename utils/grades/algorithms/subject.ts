@@ -1,5 +1,10 @@
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
 import { Grade } from "@/services/shared/grade";
-import { ScoreProperty } from "./helpers";
+
+export type ScoreProperty = "studentScore" | "averageScore" | "minScore" | "maxScore";
 
 export const getSubjectAverage = (
   subject: Grade[],
@@ -73,7 +78,8 @@ export const getSubjectAverage = (
   return -1;
 };
 
-const PapillonSubjectAvg = (grades: Grade[], key: ScoreProperty = "studentScore"): number => {
+/** Moyenne générale : la moyenne des moyennes de matières. `-1` si rien ne compte. */
+export const getOverallAverage = (grades: Grade[], key: ScoreProperty = "studentScore"): number => {
   if (!grades?.length) {
     return -1;
   }
@@ -85,11 +91,7 @@ const PapillonSubjectAvg = (grades: Grade[], key: ScoreProperty = "studentScore"
   // Group grades by subject
   for (let i = 0; i < grades.length; i++) {
     const grade = grades[i];
-    const key = grade.subjectId;
-    if (!groupedBySubject[key]) {
-      groupedBySubject[key] = [];
-    }
-    groupedBySubject[key].push(grade);
+    (groupedBySubject[grade.subjectId] ??= []).push(grade);
   }
 
   const subjects = Object.values(groupedBySubject);
@@ -105,5 +107,3 @@ const PapillonSubjectAvg = (grades: Grade[], key: ScoreProperty = "studentScore"
 
   return countedSubjects > 0 ? totalAverage / countedSubjects : -1;
 };
-
-export default PapillonSubjectAvg;

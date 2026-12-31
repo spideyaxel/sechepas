@@ -1,3 +1,7 @@
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
 import {
   assignmentsFromWeek,
   assignmentStatus,
@@ -5,62 +9,34 @@ import {
   translateToWeekNumber,
 } from "@blockshub/pawnote-lts";
 
-import { getDateRangeOfWeek } from "@/database/useHomework";
 import { Homework, ReturnFormat } from "@/services/shared/homework";
-import { error } from "@/utils/logger/logger";
 
-/**
-  * Fetches homework assignments from PRONOTE for the current week.
-  * @param {SessionHandle} session - The session handle for the PRONOTE account.
-  * @param {string} accountId - The ID of the account requesting the homeworks.
-  * @returns {Promise<Homework[]>} A promise that resolves to an array of Homework objects.
- */
-export async function fetchPronoteHomeworks(session: SessionHandle, accountId: string, weekNumberRaw: number): Promise<Homework[]> {
-  const result: Homework[] = [];
+/** Les devoirs à rendre entre les semaines de `start` et de `end`, en une seule demande. */
+export async function fetchPronoteHomeworks(session: SessionHandle, start: Date, end: Date): Promise<Homework[]> {
+  const { firstMonday, lastDate } = session.instance;
+  const from = Math.max(1, translateToWeekNumber(start, firstMonday));
+  const to = translateToWeekNumber(end < lastDate ? end : lastDate, firstMonday);
+  if (to < from) return [];
 
-  const { start } = getDateRangeOfWeek(weekNumberRaw)
-  const weekNumber = translateToWeekNumber(start, session.instance.firstMonday);
-  if (session) {
-    const homeworks = await assignmentsFromWeek(session, weekNumber);
-    for (const homework of homeworks) {
-      result.push({
-        id: homework.id,
-        subject: homework.subject.name,
-        content: homework.description,
-        dueDate: homework.deadline,
-        isDone: homework.done,
-        returnFormat:
-          homework.return.kind === 1 ? ReturnFormat.PAPER : ReturnFormat.FILE_UPLOAD,
-        attachments: homework.attachments.map((attachment) => ({
-          type: attachment.kind,
-          name: attachment.name,
-          url: attachment.url,
-          createdByAccount: accountId,
-        })),
-        evaluation: false,
-        custom: false,
-        createdByAccount: accountId,
-      });
-    }
-  }
-
-  return result;
+  const homeworks = await assignmentsFromWeek(session, from, to);
+  return homeworks.map(homework => ({
+    id: homework.id,
+    subject: homework.subject.name,
+    content: homework.description,
+    dueDate: homework.deadline,
+    isDone: homework.done,
+    returnFormat: homework.return.kind === 1 ? ReturnFormat.PAPER
+      : homework.return.canUpload ? ReturnFormat.FILE_UPLOAD : undefined,
+    attachments: homework.attachments.map(attachment => ({
+      type: attachment.kind,
+      name: attachment.name,
+      url: attachment.url,
+    })),
+    evaluation: false,
+    custom: false,
+  }));
 }
 
-export async function setPronoteHomeworkAsDone(session: SessionHandle, homework: Homework, status?: boolean): Promise<Homework> {
-  if (homework.fromCache) {
-    error("You can't set data from cache as done.")
-    return homework;
-  }
-
-  try {
-    await assignmentStatus(session, homework.id, status || !homework.isDone)
-  } catch (err) {
-    error(String(err))
-  }
-  return {
-    ...homework,
-    isDone: status || !homework.isDone,
-    progress: (status || !homework.isDone) ? 1 : 0
-  }
+export async function setPronoteHomeworkAsDone(session: SessionHandle, id: string, done: boolean): Promise<void> {
+  await assignmentStatus(session, id, done);
 }

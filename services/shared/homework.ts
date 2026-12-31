@@ -1,7 +1,8 @@
-import { Assignment } from "skolengojs";
-
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
 import { Attachment } from "@/services/shared/attachment";
-import { GenericInterface } from "@/services/shared/types";
 
 /**
  *  This interface defines the general structure of a homework object.
@@ -14,9 +15,8 @@ import { GenericInterface } from "@/services/shared/types";
  *  @property {Array<Attachment>} attachments - List of attachments related to the homework.
  *  @property {boolean} evaluation - Indicates whether the homework is subject to evaluation.
  *  @property {boolean} custom - Indicates whether the homework is custom or predefined.
- *  @property {string} createdByAccount - The local account ID of the user who created the homework, useful for the manager.
  */
-export interface Homework extends GenericInterface{
+export interface Homework {
   id: string;
   subject: string;
   content: string;
@@ -26,8 +26,6 @@ export interface Homework extends GenericInterface{
   attachments: Attachment[];
   evaluation: boolean;
   custom: boolean;
-  progress?: number;
-	ref?: Assignment;
 }
 
 export enum ReturnFormat {

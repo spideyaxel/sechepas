@@ -1,8 +1,10 @@
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
 import { Period } from "@/services/shared/grade";
-import { warn } from "@/utils/logger/logger";
 
-export function getCurrentPeriod(periods: Period[]): Period | undefined {
-  const now = new Date().getTime();
+export function getCurrentPeriod(periods: Period[], now = Date.now()): Period | undefined {
   const excludedNames = [
     "Bac blanc",
     "Brevet blanc",
@@ -28,13 +30,6 @@ export function getCurrentPeriod(periods: Period[]): Period | undefined {
     }
   }
 
-  if (periods.length > 0) {
-    warn(
-      "Current period not found. Falling back to the first period in the array."
-    );
-    return periods[0];
-  }
-
-  // No periods yet (fresh account, nothing synced): a normal state, callers handle undefined.
-  return undefined;
+  // Entre deux périodes (vacances) : la dernière commencée, sinon la première.
+  return periods.filter(period => period.start.getTime() <= now).at(-1) ?? periods[0];
 }

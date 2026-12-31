@@ -1,3 +1,7 @@
+/*
+ * Vient de Papillon 8.6.2 (https://github.com/PapillonApp/Papillon), GPL-3.0.
+ * Modifié pour Sèchepas le 31/12/2026.
+ */
 export function formatSchoolName(input: string): string {
   if (!input) return "";
 

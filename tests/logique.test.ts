@@ -1,0 +1,154 @@
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { generateMockGrades, generateMockHomeworks, generateMockPeriods, generateMockTimetable } from "../services/mock/data";
+import { type Course, CourseStatus, CourseType } from "../services/shared/timetable";
+import { grouper, urgence } from "../src/logique/devoirs";
+import { bornes, placer } from "../src/logique/grille";
+import { journeeAMontrer, phraseDuMoment } from "../src/logique/journee";
+import { dernieresNotes, periodeAMontrer, simuler } from "../src/logique/notes";
+import { ajouterJours, cleJour, depuisCle, duree, joursEntre, jourRelatif, lundiDe } from "../utils/dates";
+import { formatHTML } from "../utils/format/html";
+import { getOverallAverage, getSubjectAverage } from "../utils/grades/algorithms/subject";
+import { getAveragesOverTime } from "../utils/grades/algorithms/time";
+import { getShortSubjectName, getSubjectName } from "../utils/subjects/name";
+import { loadSubjectFormats } from "../utils/subjects/utils";
+
+const LUNDI = new Date(2027, 0, 4);
+const a = (jour: number, h: number, min = 0) => new Date(2027, 0, 4 + jour, h, min);
+const cours = (subject: string, from: Date, to: Date, plus: Partial<Course> = {}): Course =>
+  ({ id: `${subject}-${from.getTime()}`, subject, from, to, room: "B 204", type: CourseType.LESSON, ...plus });
+const propre = (texte: string) => texte.replaceAll("\u00a0", " ");
+
+beforeAll(loadSubjectFormats);
+
+describe("dates", () => {
+  it("trouve le lundi, même un dimanche ou au nouvel an", () => {
+    expect(lundiDe(new Date(2027, 0, 10, 23))).toEqual(LUNDI);
+    expect(lundiDe(new Date(2027, 0, 1))).toEqual(new Date(2026, 11, 28));
+  });
+  it("compte les jours à travers le changement d'heure", () => {
+    expect(joursEntre(new Date(2027, 2, 27, 23), new Date(2027, 2, 29, 1))).toBe(2);
+    expect(depuisCle(cleJour(new Date(2027, 2, 28)))).toEqual(new Date(2027, 2, 28));
+  });
+  it("parle comme on parle", () => {
+    expect([jourRelatif(a(0, 8), a(0, 7)), jourRelatif(a(1, 8), a(0, 7)), jourRelatif(a(3, 8), a(0, 7))]).toEqual(["aujourd’hui", "demain", "jeudi"]);
+    expect([duree(30_000), duree(12 * 60_000), duree(65 * 60_000), duree(120 * 60_000)].map(propre)).toEqual(["1 min", "12 min", "1 h 05", "2 h"]);
+  });
+});
+
+describe("phrase de l'accueil", () => {
+  const maths = cours("MATHEMATIQUES", a(0, 9), a(0, 10), { teacher: "M. Dubois" });
+  const svt = cours("SVT", a(0, 8), a(0, 9), { status: CourseStatus.CANCELED });
+  const dire = (liste: Course[], quand: Date) => {
+    const phrase = phraseDuMoment(liste, quand);
+    return [propre(phrase.debut), phrase.salle, phrase.precision && propre(phrase.precision)];
+  };
+  it("annonce le prochain cours", () => {
+    expect(dire([maths], a(0, 8, 48))).toEqual(["Maths dans 12 min", "B 204", "Avec M. Dubois, jusqu’à 10 h."]);
+    expect(dire([maths], a(-1, 20))).toEqual(["Demain, Maths à 9 h", "B 204", "Avec M. Dubois, jusqu’à 10 h."]);
+  });
+  it("saute un cours annulé et le dit s'il ouvrait la journée", () => {
+    expect(dire([svt, maths], a(0, 7))).toEqual(["Maths dans 2 h", "B 204", "SVT de 8 h est annulé. Rendors-toi."]);
+  });
+  it("suit le cours en cours", () => {
+    expect(dire([maths], a(0, 9))).toEqual(["Maths jusqu’à 10 h", "B 204", "Après, c’est fini pour aujourd’hui."]);
+  });
+  it("annonce les contrôles et le vide", () => {
+    expect(dire([{ ...maths, status: CourseStatus.EVALUATED }], a(0, 8, 48))[0]).toBe("Contrôle de Maths dans 12 min");
+    expect(dire([], a(0, 8))[0]).toBe("Aucun cours en vue");
+  });
+  it("passe à la journée suivante quand tout est fini", () => {
+    const demain = cours("Anglais", a(1, 8), a(1, 9));
+    expect(journeeAMontrer([maths, demain], a(0, 12))?.cours).toEqual([demain]);
+    expect(journeeAMontrer([maths], a(0, 12))).toBeNull();
+  });
+});
+
+describe("grille", () => {
+  it("met côte à côte ce qui se chevauche, et seulement ça", () => {
+    const places = placer([cours("A", a(0, 8), a(0, 10)), cours("B", a(0, 9), a(0, 11)), cours("C", a(0, 10), a(0, 11)), cours("D", a(0, 11), a(0, 12))]);
+    expect(places.map(p => [p.cours.subject, p.colonne, p.colonnes])).toEqual([["A", 0, 2], ["B", 1, 2], ["C", 0, 2], ["D", 0, 1]]);
+  });
+  it("élargit la journée pour un cours qui déborde", () => {
+    expect(bornes([cours("A", a(0, 7, 30), a(0, 18, 15))])).toEqual({ debut: 7, fin: 19 });
+  });
+});
+
+describe("devoirs", () => {
+  it("trie par urgence", () => {
+    const maintenant = a(0, 17);
+    const devoirs = generateMockHomeworks(maintenant);
+    expect(devoirs.every(d => d.dueDate.getDay() % 6 !== 0)).toBe(true);
+    const groupes = grouper(devoirs, maintenant);
+    expect(groupes.map(g => g.urgence)).toEqual(["retard", "vite", "semaine", "tard"]);
+    expect(groupes.flatMap(g => g.devoirs).some(d => d.isDone)).toBe(false);
+    expect(urgence({ ...devoirs[0], dueDate: a(0, 0) }, maintenant)).toBe("vite");
+  });
+  it("montre du texte, jamais du HTML", () => {
+    expect(formatHTML("<div>Lire <b>Germinal</b><br>p. 12 &amp; 13</div><img src=x onerror=alert(1)>")).toBe("Lire Germinal\np. 12 & 13");
+  });
+});
+
+describe("notes", () => {
+  const maintenant = new Date(2026, 11, 31);
+  const periodes = generateMockPeriods(maintenant);
+  const notes = generateMockGrades(periodes[0], maintenant);
+  const maths = notes.subjects[0];
+
+  it("calcule les moyennes comme Papillon", () => {
+    // (11×2 + 8/10×1 + 15,5×2 + 17×1) pondérés : 78 points sur 110.
+    expect(getSubjectAverage(maths.grades!)).toBeCloseTo((78 / 110) * 20, 5);
+    expect(getOverallAverage([])).toBe(-1);
+  });
+  it("simule une note sans toucher aux vraies", () => {
+    const avant = structuredClone(notes);
+    const s = simuler(notes, maths.id, 14, 20, 1);
+    expect(s.matiereApres).toBeCloseTo((92 / 130) * 20, 5);
+    expect(simuler(notes, maths.id, 20, 20, 2).generaleApres).toBeGreaterThan(s.generaleAvant);
+    expect(simuler(notes, maths.id, 0, 20, 2).matiereApres).toBeLessThan(s.matiereAvant);
+    expect(notes).toEqual(avant);
+  });
+  it("suit l'évolution dans l'ordre des dates", () => {
+    const points = getAveragesOverTime(notes.subjects.flatMap(s => s.grades!));
+    expect(points.length).toBe(notes.subjects.flatMap(s => s.grades!).length);
+    expect(points.every((p, i) => i === 0 || p.date >= points[i - 1].date)).toBe(true);
+    expect(points.at(-1)!.average).toBeCloseTo(notes.studentOverall.value, 5);
+  });
+  it("garde le trimestre qui a des notes pendant les vacances", () => {
+    const toutes = Object.fromEntries(periodes.map(p => [p.id, generateMockGrades(p, new Date(2027, 0, 8))]));
+    expect(periodeAMontrer(periodes, toutes, new Date(2027, 0, 8).getTime())?.name).toBe("Trimestre 1");
+    expect(periodeAMontrer(periodes, {}, maintenant.getTime())?.name).toBe("Trimestre 1");
+    expect(periodeAMontrer([], {})).toBeUndefined();
+  });
+  it("sort les notes les plus récentes d'abord", () => {
+    const [premiere, seconde] = dernieresNotes(notes, 2);
+    expect(premiere.givenAt! >= seconde.givenAt!).toBe(true);
+  });
+});
+
+describe("démo", () => {
+  it("fabrique une semaine stable avec annulations, changements et chevauchement", () => {
+    const semaine = generateMockTimetable(LUNDI);
+    expect(generateMockTimetable(LUNDI)).toEqual(semaine);
+    for (const statut of [CourseStatus.CANCELED, CourseStatus.EDITED, CourseStatus.EVALUATED]) expect(semaine.some(c => c.status === statut)).toBe(true);
+    expect(semaine.every(c => c.from >= LUNDI && c.to < ajouterJours(LUNDI, 5))).toBe(true);
+  });
+  it("a des notes toute l'année", () => {
+    for (let mois = 0; mois < 12; mois++) {
+      const jour = new Date(2027, mois, 15);
+      const periodes = generateMockPeriods(jour);
+      const notes = Object.fromEntries(periodes.map(p => [p.id, generateMockGrades(p, jour)]));
+      const montree = periodeAMontrer(periodes, notes, jour.getTime());
+      expect(dernieresNotes(notes[montree!.id], 1), `mois ${mois + 1}`).toHaveLength(1);
+    }
+  });
+});
+
+it("reconnaît les matières de PRONOTE", () => {
+  expect(getSubjectName("HISTOIRE-GEOGRAPHIE")).toBe("Histoire-Géographie");
+  expect(getShortSubjectName("PHYSIQUE-CHIMIE")).toBe("Phys-Ch");
+  expect(getSubjectName("ANGLAIS")).toBe("Anglais");
+  expect(getSubjectName("ANGLAIS LV1")).toBe("Anglais LV1");
+  expect(getSubjectName("Sciences économiques et sociales")).toBe("Sciences économiques et sociales");
+  expect(getSubjectName("ATELIER POTERIE")).toBe("ATELIER POTERIE");
+});
