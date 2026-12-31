@@ -29,6 +29,8 @@ async function executer<T>(mode: IDBTransactionMode, action: (table: IDBObjectSt
   return new Promise((resolve, reject) => {
     const transaction = base.transaction(TABLE, mode);
     const demande = action(transaction.objectStore(TABLE));
+    // Sans attendre : l'appli peut être fermée ou mise en pause juste après.
+    transaction.commit();
     transaction.oncomplete = () => resolve(demande.result);
     transaction.onerror = transaction.onabort = () => reject(transaction.error);
   });

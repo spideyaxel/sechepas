@@ -235,6 +235,9 @@ select {
 }
 textarea { resize: vertical; }
 ::placeholder { color: var(--encre-douce); opacity: 1; }
+/* Rempli par le téléphone, un champ devient jaune pâle. On garde le nôtre. */
+input:autofill { -webkit-text-fill-color: var(--encre); caret-color: var(--encre); box-shadow: inset 0 0 0 6rem var(--carte); }
+input:autofill:focus-visible { box-shadow: inset 0 0 0 6rem var(--carte), 0 0 0 4px color-mix(in srgb, var(--action) 25%, transparent); }
 
 /* Le curseur : une goutte qu'on fait glisser dans une rigole d'encre. */
 input[type="range"] { --rail: .85rem; appearance: none; width: 100%; height: 3rem; margin: 0; background: none; cursor: grab; touch-action: pan-y; }

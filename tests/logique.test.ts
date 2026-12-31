@@ -8,6 +8,7 @@ import { tracer } from "../src/logique/courbe";
 import { composer } from "../src/logique/etirement";
 import { bornes, placer } from "../src/logique/grille";
 import { bilanDuJour, journeeAMontrer, phraseDuMoment } from "../src/logique/journee";
+import { NAVIGATEURS } from "../src/logique/navigateurs";
 import { dernieresNotes, periodeAMontrer, simuler } from "../src/logique/notes";
 import { ajouterJours, cleJour, depuisCle, dire as direDate, duree, joursEntre, jourRelatif, lundiDe } from "../utils/dates";
 import { formatHTML } from "../utils/format/html";
@@ -235,6 +236,19 @@ describe("choix de l'établissement", () => {
     expect(depuisAdresse(" https://0781234A.index-education.net/pronote/eleve.html?identifiant=abc ")?.url).toBe("https://0781234a.index-education.net/pronote");
     expect(depuisAdresse("https://ent.ecollege78.fr/")).toBeNull();
     expect(depuisAdresse("Versailles")).toBeNull();
+  });
+
+  it("ouvre le navigateur choisi sur iPhone, à la même adresse", () => {
+    const adresse = "https://pres.fr/pronote/eleve.html?fd=1";
+    const suite = adresse.slice("https".length);
+    expect(Object.fromEntries(NAVIGATEURS.map(({ id, vers }) => [id, vers(adresse)]))).toEqual({
+      safari: `x-safari-https${suite}`,
+      chrome: `googlechromes${suite}`,
+      opera: `touch-https${suite}`,
+      firefox: "firefox://open-url?url=https%3A%2F%2Fpres.fr%2Fpronote%2Feleve.html%3Ffd%3D1",
+      edge: `microsoft-edge-https${suite}`,
+      duckduckgo: `ddgQuickLink://${adresse}`,
+    });
   });
 
   it("propose un code de quatre chiffres différents", () => {

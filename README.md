@@ -14,7 +14,7 @@
 - **Devoirs** : triés par urgence, à cocher (PRONOTE est prévenu), plus tes devoirs perso.
 - **Notes** : moyennes, évolution et simulateur « et si j'ai 14 au prochain contrôle ».
 - **Hors ligne** : tout ce qui a déjà été chargé reste lisible.
-- **Connexion** : on choisit sa ville et son établissement, Sèchepas montre les trois gestes en images, ouvre le vrai PRONOTE (ou l’ENT) à la page qui a le QR code, et on revient avec une capture d’écran. Bloqué ? On dit ce qu’on voit, il dit quoi faire. Jamais de mot de passe.
+- **Connexion** : on choisit sa ville et son établissement, Sèchepas montre les trois gestes en images, ouvre le vrai PRONOTE (ou l’ENT) à la page qui a le QR code, et on revient avec une capture d’écran. Sur iPhone, l’appli installée demande dans quel navigateur l’ouvrir : c’est là que l’élève est déjà connecté à son ENT. Bloqué ? On dit ce qu’on voit, il dit quoi faire. Jamais de mot de passe.
 
 ## Pourquoi une interface refaite
 
@@ -84,7 +84,7 @@ Aucune variable d'environnement, aucun secret. Vercel lit `vercel.json`.
 
 - Espace **élève** seulement, pas parent ni prof.
 - La connexion complète n'a été vérifiée que face au faux PRONOTE des tests, pas sur un vrai compte. Le relais en ligne ouvre bien une session sur le [serveur de démonstration officiel](https://demo.index-education.net/pronote/) (PRONOTE 2026.2.9), sans aller jusqu'à l'identification.
-- L'affichage et la connexion ont été essayés avec WebKit 2.52, le moteur de Safari, mais pas sur un vrai iPhone.
+- L'affichage et la connexion ont été essayés avec WebKit 2.52, le moteur de Safari, mais pas sur un vrai iPhone. Les adresses qui ouvrent Chrome, Opera ou Firefox viennent du [code de Telegram pour iOS](https://github.com/TelegramMessenger/Telegram-iOS/blob/master/submodules/OpenInExternalAppUI/Sources/OpenInOptions.swift). Si l'une d'elles ne marche plus, il reste « copier le lien ».
 - Un serveur PRONOTE peut refuser les connexions venant de Vercel, ou couper une session si l'adresse IP du relais change.
 - PRONOTE n'a pas d'accès public documenté : une mise à jour peut casser la connexion.
 - L'offre gratuite de Vercel est réservée à un usage non commercial.

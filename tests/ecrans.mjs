@@ -256,8 +256,8 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await attendre(page, "Choisir ma capture");
   assert.equal(await page.$eval(".rappel strong", code => code.textContent), pronote.pin, "le code doit survivre à une fermeture");
   await verifier(page, "connexion-retour");
-  await cliquer(page, "je suis bloqué");
-  for (const [vu, aide] of [["mais pas de QR code", "version téléphone"], ["Pas sécurisée", "Passer par Google"], ["accueil de mon ENT", "Rouvrir PRONOTE"], ["j’ai un ordi", "Scanner avec la caméra"], ["Un petit QR code vert", "Parfait"]]) {
+  await cliquer(page, "Je suis bloqué");
+  for (const [vu, aide] of [["mais pas de QR code", "version téléphone"], ["Pas sécurisée", "Copier le lien"], ["accueil de mon ENT", "Rouvrir PRONOTE"], ["j’ai un ordi", "Scanner avec la caméra"], ["Un petit QR code vert", "Parfait"]]) {
     await cliquer(page, vu);
     await attendre(page, aide);
   }
@@ -295,6 +295,47 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await attendre(page, "Reconnecter PRONOTE");
   await verifier(page, "pronote-lien-perdu");
   assert((await texte(page)).includes("Germinal"), "les anciennes données restent lisibles");
+  await page.close();
+}
+
+// --- Sur iPhone, appli installée : ses liens s'ouvrent dans une fenêtre Safari à part, donc on choisit son navigateur
+{
+  etape = "iphone";
+  const page = await ouvrir();
+  await page.browserContext().overridePermissions(new URL(SITE).origin, ["clipboard-read", "clipboard-sanitized-write"]);
+  await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1");
+  await page.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, "standalone", { value: true });
+    // Aucun de ces navigateurs n'existe ici : on ne suit pas leurs liens.
+    document.addEventListener("click", clic => { if (/^(touch|googlechromes)/.test(clic.target.closest("a")?.protocol)) clic.preventDefault(); }, true);
+  });
+  const adresse = "https://demo.index-education.net/pronote/eleve.html?fd=1";
+  await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
+  await page.focus('input[type="search"]');
+  await page.keyboard.sendCharacter(adresse);
+  await cliquer(page, "Utiliser");
+  await cliquer(page, "Ouvrir PRONOTE");
+  await page.waitForSelector("dialog[open]");
+  await verifier(page, "connexion-navigateurs");
+  await cliquer(page, "Opera");
+  assert(await page.$("dialog[open]"), "tant que rien ne s'ouvre, on peut essayer un autre navigateur");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await attendre(page, "Choisir ma capture");
+  assert.equal(await page.$("dialog[open]"), null);
+  const lienPronote = () => page.$$eval("a", liens => liens.find(({ textContent }) => textContent.startsWith("Rouvrir PRONOTE"))?.getAttribute("href"));
+  assert.equal(await lienPronote(), adresse.replace("https", "touch-https"));
+  await page.reload({ waitUntil: "networkidle0" });
+  await attendre(page, "Rouvrir PRONOTE avec Opera");
+
+  await cliquer(page, "Je suis bloqué");
+  await cliquer(page, "Pas sécurisée");
+  await verifier(page, "connexion-aide-iphone");
+  await page.screenshot({ path: "captures/connexion-aide-iphone-entier.png", fullPage: true });
+  await cliquer(page, "Choisir un navigateur");
+  await cliquer(page, "copier le lien");
+  await attendre(page, "Lien copié");
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), adresse);
+  await attendre(page, "Copier le lien de PRONOTE");
   await page.close();
 }
 

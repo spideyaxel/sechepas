@@ -34,7 +34,7 @@
 
 .blocage { display: grid; gap: 1rem; margin-top: .6rem; }
 .vues { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; }
-.vues button { display: grid; align-content: start; gap: .55rem; padding: .5rem .5rem .8rem; border-radius: var(--goutte); background: var(--carte); box-shadow: var(--ombre); font-weight: 700; font-size: .95rem; line-height: 1.25; text-align: center; transition: transform .5s var(--ressort), box-shadow .2s; }
+.vues button { display: grid; text-wrap: balance; align-content: start; gap: .55rem; padding: .5rem .5rem .8rem; border-radius: var(--goutte); background: var(--carte); box-shadow: var(--ombre); font-weight: 700; font-size: .95rem; line-height: 1.25; text-align: center; transition: transform .5s var(--ressort), box-shadow .2s; }
 .vues button:last-child:nth-child(odd) { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; align-items: center; text-align: left; padding: .5rem 1rem .5rem .5rem; }
 .vues button:last-child .vignette.ordi { aspect-ratio: 2.4; }
 .vues button:active { transform: scale(.94); }
@@ -42,11 +42,18 @@
 :root[data-theme="sombre"] .vues button[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--jaune); }
 .vignette { display: block; overflow: hidden; border-radius: 1.2rem 1.2rem 1.2rem .35rem; background: var(--creux); }
 .vignette svg { width: 100%; height: auto; }
+.vignette .sc-retour { display: none; }
 .vignette.ordi { display: grid; place-items: center; aspect-ratio: 320 / 230; background: #2a3cff; color: #fff; }
 .vignette.ordi svg { width: 3.2rem; }
 .solution { padding: .8rem .8rem 1.3rem; }
 .solution > :not(.scene-dessin, .bouton, .viseur-camera) { padding-inline: .4rem; }
 .solution h3 { font-size: 1.35rem; }
+
+.navigateurs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-block: 1.1rem .9rem; }
+.navigateurs a { display: flex; align-items: center; gap: .7rem; min-height: 4rem; padding: .5rem .7rem; border-radius: var(--goutte-petite); background: var(--creux); color: var(--encre); font-weight: 700; text-decoration: none; transition: transform .45s var(--ressort), background .2s; }
+.navigateurs a:active { transform: scale(.95); background: color-mix(in srgb, var(--action) 18%, var(--creux)); }
+.navigateurs .titre { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 14% 50% 50%; background: radial-gradient(circle at 60% 30%, #fff59a, #ffe021 50%, #ffc400); color: var(--nuit); font-size: 1.3rem; }
+.bouton.large + .aide { margin-top: .9rem; text-align: center; }
 
 .rappel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem; padding-top: .4rem; }
 .rappel strong { font-size: 1.5rem; letter-spacing: .06em; }

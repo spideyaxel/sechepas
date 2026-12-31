@@ -18,8 +18,8 @@ const a = (...etapes: Etape[]) => (element: SVGElement | null) => {
   const images = etapes.map(([seconde, style]) => ({ easing: "cubic-bezier(.4, 0, .15, 1)", ...style, offset: Math.min(1, seconde / DUREE) }));
   if (images[0].offset > 0) images.unshift({ ...images[0], offset: 0 });
   if (images.at(-1)!.offset < 1) images.push({ ...images.at(-1)!, offset: 1 });
-  // On grossit depuis son centre, sauf les menus, qui sortent de leur bouton.
-  if (!element.classList.contains("sc-pop") && etapes.some(([, { transform }]) => /scale/.test(String(transform)))) {
+  // On grossit depuis son centre.
+  if (etapes.some(([, { transform }]) => /scale/.test(String(transform)))) {
     Object.assign(element.style, { transformBox: "fill-box", transformOrigin: "center" });
   }
   const animation = element.animate(images, { duration: DUREE * 1000, iterations: Infinity });
@@ -103,7 +103,7 @@ function Fenetre({ children, adresse, apple }: { children: ReactNode; adresse: s
   );
 }
 
-/** Le haut de la version ordinateur de PRONOTE, celle qui a le QR code. */
+/** Le haut de la version ordinateur de PRONOTE, la seule qui a le QR code. */
 const BarreEleve = () => (
   <>
     <path className="sc-bandeau" d="M22 0h276a22 22 0 0 1 22 22v22H0V22A22 22 0 0 1 22 0Z" />
@@ -194,78 +194,98 @@ const SceneCapture = ({ apple }: Reglages) => {
   );
 };
 
-/** La version téléphone de PRONOTE : tout est vert, pas de QR code. On demande la version ordinateur. */
+/** On revient dans Sèchepas, qui repart vers la bonne page. */
+const Retour = ({ children, doigt }: { children: ReactNode; doigt: [x: number, y: number] }) => (
+  <>
+    <g className="sc-retour" ref={a([1.3, va(0, 240)], [2, va(0, 0)], [4.2, va(0, 0)], [4.8, va(0, 240)])}>
+      <rect className="sc-scene" width={320} height={230} rx={22} />
+      {children}
+    </g>
+    <Doigt trajet={[[0, 280, 180], [3.3, ...doigt, true], [5.2, 280, 176]]} />
+  </>
+);
+const Rouvrir = () => (
+  <Retour doigt={[196, 138]}>
+    <text className="sc-sur-bouton gros" x={160} y={82} textAnchor="middle">Sèchepas</text>
+    <g ref={a([3.4, { transform: "none" }], [3.52, { transform: "scale(.95)" }], [3.8, { transform: "none" }])}>
+      <rect className="sc-bouton jaune" x={52} y={108} width={216} height={48} rx={18} />
+      <text className="sc-choix" x={160} y={137.5} textAnchor="middle">Rouvrir PRONOTE</text>
+    </g>
+  </Retour>
+);
+const avant = a([0, { opacity: 1 }], [4.2, { opacity: 1 }], [4.21, { opacity: 0 }], [6.8, { opacity: 0 }], [7, { opacity: 1 }]);
+const apres = visible(4.2, 6.75, .01);
+
+/** Une fois connecté, notre lien mène à la version ordinateur, avec son QR code. */
+const VersionOrdinateur = () => (
+  <g ref={apres} opacity={0}>
+    <BarreEleve />
+    <Lignes x={18} y={62} largeurs={[120, 86, 140, 104, 90]} ecart={20} />
+  </g>
+);
+
+/** La version téléphone de PRONOTE : tout est vert, jamais de QR code. On rouvre PRONOTE depuis Sèchepas. */
 const SceneVerte = ({ apple }: Reglages) => (
-  <Fenetre adresse="PRONOTE" apple={apple}>
-    <g ref={a([0, { opacity: 1 }], [4.7, { opacity: 1 }], [5, { opacity: 0 }], [6.8, { opacity: 0 }], [7, { opacity: 1 }])}>
-      <path className="sc-vert" d="M22 0h276a22 22 0 0 1 22 22v40H0V22A22 22 0 0 1 22 0Z" />
-      <text className="sc-sur-bouton" x={160} y={38} textAnchor="middle">PRONOTE</text>
-      <Lignes x={24} y={82} largeurs={[190, 240, 150, 210, 120]} ecart={20} />
-    </g>
-    <g ref={visible(4.9, 6.75)} opacity={0}>
-      <BarreEleve />
-      <Lignes x={18} y={62} largeurs={[120, 86, 140, 104, 90]} ecart={20} />
-    </g>
-    <Menu choix="Version pour ordinateur" apple={apple} />
-  </Fenetre>
-);
-
-/** Le menu du navigateur s'ouvre, et le doigt choisit la bonne ligne. */
-function Menu({ choix, apple }: { choix: string; apple: boolean }) {
-  const y = apple ? 62 : 6;
-  return (
-    <>
-      <g ref={a([1.7, { opacity: 0, transform: "scale(.5)" }], [2.05, { opacity: 1, transform: "none" }], [4.3, { opacity: 1, transform: "none" }], [4.55, { opacity: 0, transform: "scale(.7)" }])}
-        className={apple ? "sc-pop bas" : "sc-pop haut"}>
-        <Boite x={apple ? 14 : 96} y={y} l={210} h={118} />
-        <Lignes x={apple ? 30 : 112} y={y + 18} largeurs={[96, 128]} ecart={22} />
-        <rect className="sc-surligne" x={apple ? 22 : 104} y={y + 62} width={194} height={40} rx={12} />
-        <text className="sc-choix" x={apple ? 34 : 116} y={y + 87}>{choix}</text>
+  <>
+    <Fenetre adresse="PRONOTE" apple={apple}>
+      <g ref={avant}>
+        <path className="sc-vert" d="M22 0h276a22 22 0 0 1 22 22v40H0V22A22 22 0 0 1 22 0Z" />
+        <text className="sc-sur-bouton" x={160} y={38} textAnchor="middle">PRONOTE</text>
+        <Lignes x={24} y={82} largeurs={[190, 240, 150, 210, 120]} ecart={20} />
       </g>
-      <Doigt trajet={apple
-        ? [[0, 270, 150], [1.2, 32, 208, true], [3.5, 150, 144, true], [5.2, 280, 120]]
-        : [[0, 200, 160], [1.2, 296, -20, true], [3.5, 200, 88, true], [5.2, 280, 150]]} />
-    </>
-  );
-}
-
-/** Le navigateur s'inquiète. On n'appuie surtout pas sur Continuer. */
-const SceneSecurise = ({ apple }: Reglages) => (
-  <Fenetre adresse="ton ENT" apple={apple}>
-    <g ref={a([0, { opacity: 1 }], [4.7, { opacity: 1 }], [5, { opacity: 0 }], [6.8, { opacity: 0 }], [7, { opacity: 1 }])}>
-      <circle className="sc-alerte" cx={160} cy={42} r={20} />
-      <path className="sc-coche" d="M160 32v12M160 51v.01" />
-      <text className="sc-titre" x={160} y={86} textAnchor="middle">{apple ? "Cette connexion n’est" : "Ce site est"}</text>
-      <text className="sc-titre" x={160} y={106} textAnchor="middle">{apple ? "pas sécurisée" : "inaccessible"}</text>
-      <Lignes x={90} y={122} largeurs={[140, 110]} ecart={16} />
-    </g>
-    <g ref={visible(4.9, 6.75)} opacity={0}>
-      <text className="sc-titre" x={160} y={42} textAnchor="middle">Ton ENT s’ouvre</text>
-      <rect className="sc-saisie" x={60} y={58} width={200} height={30} rx={10} />
-      <rect className="sc-saisie" x={60} y={96} width={200} height={30} rx={10} />
-      <rect className="sc-bouton" x={60} y={136} width={200} height={32} rx={12} />
-    </g>
-    {apple && <Menu choix="Afficher l’adresse IP" apple />}
-  </Fenetre>
+      <VersionOrdinateur />
+    </Fenetre>
+    <Rouvrir />
+  </>
 );
 
-/** L'accueil de l'ENT : on est connecté, il ne reste qu'à rouvrir PRONOTE depuis ici. */
+/** L'accueil de l'ENT : on est connecté, il ne reste qu'à rouvrir PRONOTE depuis Sèchepas. */
 const SceneEnt = ({ apple }: Reglages) => (
-  <Fenetre adresse="ton ENT" apple={apple}>
-    <text className="sc-titre petit" x={20} y={32}>Bonjour, toi</text>
-    {Array.from({ length: 8 }, (_, i) => (
-      <rect key={i} className={i === 2 ? "sc-tuile claire" : "sc-tuile"} x={20 + (i % 4) * 72} y={46 + Math.floor(i / 4) * 66} width={58} height={52} rx={14} />
-    ))}
-    <g ref={a([1.6, va(0, 200)], [2.3, va(0, 0)], [6.5, va(0, 0)], [6.9, va(0, 200)])}>
-      <path className="sc-seche" d="M0 70a22 22 0 0 1 22-22h276a22 22 0 0 1 22 22v160H0Z" />
-      <text className="sc-sur-bouton gros" x={160} y={90} textAnchor="middle">Sèchepas</text>
-      <g ref={a([3.7, { transform: "none" }], [3.82, { transform: "scale(.95)" }], [4.1, { transform: "none" }])}>
-        <rect className="sc-bouton jaune" x={70} y={106} width={180} height={40} rx={16} />
-        <text className="sc-choix" x={160} y={131} textAnchor="middle">Ouvrir PRONOTE</text>
+  <>
+    <Fenetre adresse="ton ENT" apple={apple}>
+      <g ref={avant}>
+        <text className="sc-titre petit" x={20} y={32}>Bonjour, toi</text>
+        {Array.from({ length: 8 }, (_, i) => (
+          <rect key={i} className={i === 2 ? "sc-tuile claire" : "sc-tuile"} x={20 + (i % 4) * 72} y={46 + Math.floor(i / 4) * 66} width={58} height={52} rx={14} />
+        ))}
       </g>
-    </g>
-    <Doigt trajet={[[0, 280, 180], [3.6, 190, 128, true], [5.5, 280, 176]]} />
-  </Fenetre>
+      <VersionOrdinateur />
+    </Fenetre>
+    <Rouvrir />
+  </>
+);
+
+/** Le navigateur n'arrive pas jusqu'à l'ENT. Sur iPhone, un autre y arrive. */
+const SceneSecurise = ({ apple }: Reglages) => (
+  <>
+    <Fenetre adresse="ton ENT" apple={apple}>
+      <g ref={avant}>
+        <circle className="sc-alerte" cx={160} cy={42} r={20} />
+        <path className="sc-coche" d="M160 32v12M160 51v.01" />
+        <text className="sc-titre" x={160} y={86} textAnchor="middle">{apple ? "Cette connexion n’est" : "Ce site est"}</text>
+        <text className="sc-titre" x={160} y={106} textAnchor="middle">{apple ? "pas sécurisée" : "inaccessible"}</text>
+        <Lignes x={90} y={122} largeurs={[140, 110]} ecart={16} />
+      </g>
+      <g ref={apres} opacity={0}>
+        <text className="sc-titre" x={160} y={42} textAnchor="middle">Ton ENT s’ouvre</text>
+        <rect className="sc-saisie" x={60} y={58} width={200} height={30} rx={10} />
+        <rect className="sc-saisie" x={60} y={96} width={200} height={30} rx={10} />
+        <rect className="sc-bouton" x={60} y={136} width={200} height={32} rx={12} />
+      </g>
+    </Fenetre>
+    {apple && (
+      <Retour doigt={[176, 128]}>
+        <text className="sc-sur-bouton gros" x={160} y={62} textAnchor="middle">Un autre navigateur</text>
+        {["Chrome", "Opera", "Firefox"].map((nom, i) => (
+          <g key={nom} transform={`translate(${66 + i * 94} 118)`}>
+            <path className="sc-goutte" d="M-28-28H0A28 28 0 1 1-28 0Z" />
+            <text className="sc-lettre" y={9.5} textAnchor="middle">{nom[0]}</text>
+            <text className="sc-sur-bouton" y={54} textAnchor="middle">{nom}</text>
+          </g>
+        ))}
+      </Retour>
+    )}
+  </>
 );
 
 /** Choisir la capture dans la galerie. */
