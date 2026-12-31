@@ -1,0 +1,83 @@
+<img src="public/icones/logo.svg" alt="Sèchepas" width="280" />
+
+**Sèche pas, t'as contrôle.** Tes cours, tes devoirs et tes notes PRONOTE dans une appli web gratuite, sans pub, installable sur téléphone, tablette et ordinateur.
+
+👉 **https://sechepas.vercel.app** (il y a un mode démo, sans compte)
+
+> [!IMPORTANT]
+> Sèchepas est **basé sur [Papillon](https://github.com/PapillonApp/Papillon) 8.6.2**, dont il est une **version modifiée**. Il est **non officiel** : aucun lien avec l'équipe de Papillon, ni avec PRONOTE et Index Éducation. Le code source est ici : https://github.com/spideyaxel/sechepas
+
+## Ce que ça fait
+
+- **Accueil** : une phrase dit où aller (« Maths dans 12 min, salle B 204 »), puis la journée, les devoirs à rendre et les dernières notes.
+- **Cours** : par jour ou par semaine, avec les cours annulés, modifiés et les contrôles bien visibles.
+- **Devoirs** : triés par urgence, à cocher (PRONOTE est prévenu), plus tes devoirs perso.
+- **Notes** : moyennes, évolution et simulateur « et si j'ai 14 au prochain contrôle ».
+- **Hors ligne** : tout ce qui a déjà été chargé reste lisible.
+- **Connexion** : QR code PRONOTE scanné ou importé en image, puis son code à 4 chiffres. Jamais de mot de passe.
+
+## Pourquoi une interface refaite
+
+Papillon est une appli React Native et son `package.json` a bien une commande `web`. On a essayé de compiler la version 8.6.2 pour le web, sans la modifier. Elle ne passe pas : Metro s'arrête après environ 6 500 modules sur un composant web manquant (`@lottiefiles/dotlottie-react`, demandé par `lottie-react-native`).
+
+Ajouter ce module n'aurait pas suffi :
+
+- la base locale de Papillon repose sur SQLite natif ;
+- il appelle PRONOTE directement en se présentant comme l'appli mobile, ce qu'un navigateur interdit ;
+- l'interface compte sur des composants iOS et Android ;
+- environ 6 500 modules pour quatre écrans, c'est trop lourd pour une PWA rapide.
+
+L'interface est donc refaite avec React et Vite, et **la logique de Papillon est gardée** à sa place d'origine, pour que `git log --follow` et `git blame` remontent jusqu'à ses auteurs :
+
+| Dossier | Origine |
+|---|---|
+| `services/pronote`, `services/shared` | Papillon, adapté : lecture des cours, devoirs, notes, reconnexion par jeton |
+| `services/mock` | Papillon, adapté : données de la démo |
+| `utils/grades`, `utils/subjects`, `utils/format`, `utils/pronote` | Papillon, adapté : moyennes, noms des matières, mise en forme |
+| `src`, `relais`, `api`, `tests` | Sèchepas |
+
+La communication avec PRONOTE passe par [`@blockshub/pawnote-lts`](https://github.com/BlocksHub/Pawnote-LTS), la même bibliothèque que Papillon.
+
+## Comment ça marche
+
+```
+navigateur ──► /api/relais (Vercel, Paris) ──► serveur PRONOTE
+session, clés et jeton     transmet, oublie
+```
+
+Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement, compteur, jeton. Le relais ne fait que transmettre et ne retient rien. Deux demandes peuvent donc tomber sur deux instances Vercel différentes : `tests/pronote.test.ts` le vérifie en alternant deux relais à chaque appel, face à un faux PRONOTE qui parle le protocole chiffré.
+
+### Sécurité
+
+- **Relais** : HTTPS seulement, deux types d'adresses acceptés (la page `mobile.eleve.html` et `appelfonction`), adresses locales et privées refusées après résolution DNS, connexion à l'adresse vérifiée, aucune redirection suivie, réponse limitée à 4 Mo.
+- **Accès** : uniquement les demandes du site (origine et `Sec-Fetch-Site`). Ça bloque les autres sites ; un programme hors navigateur peut imiter ces en-têtes, d'où la limite de demandes par adresse IP.
+- **Rien n'est enregistré** : ni base, ni fichier, ni `console.log`. Les demandes passent dans le corps d'un `POST`, donc rien de personnel dans les adresses que Vercel peut journaliser.
+- **Sur l'appareil** : IndexedDB. « Se déconnecter » efface tout, dans tous les onglets.
+- **CSP stricte** : aucun script, style ou appel extérieur. Le texte des devoirs n'est jamais inséré comme du HTML.
+
+## Développer
+
+Node 22.
+
+```bash
+npm install
+npm run dev       # http://localhost:5173, relais compris
+npm run verif     # types, tests, compilation
+npm run ecrans    # parcourt tous les écrans dans Chrome (après npm run build)
+```
+
+Aucune variable d'environnement, aucun secret. Vercel lit `vercel.json`.
+
+## Limites connues
+
+- Espace **élève** seulement, pas parent ni prof.
+- La connexion n'a été vérifiée que face au faux PRONOTE des tests, pas sur un vrai compte.
+- Un serveur PRONOTE peut refuser les connexions venant de Vercel, ou couper une session si l'adresse IP du relais change.
+- PRONOTE n'a pas d'accès public documenté : une mise à jour peut casser la connexion.
+- L'offre gratuite de Vercel est réservée à un usage non commercial.
+
+## Licence
+
+[GPL-3.0](LICENSE). Copyright © l'équipe et les contributeurs de Papillon pour le code d'origine ; copyright © 2026 Spidey Dev pour les modifications, faites à partir du 31 décembre 2026. L'historique Git complet de Papillon est conservé dans ce dépôt.
+
+Police [Outfit](licences/Outfit.txt) (SIL OFL). Lecture des QR codes : [jsQR](https://github.com/cozmo/jsQR) (Apache 2.0). Le nom et le logo de Papillon ne sont pas utilisés.

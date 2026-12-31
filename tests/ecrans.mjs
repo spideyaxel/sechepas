@@ -1,0 +1,197 @@
+// Parcourt tous les écrans dans un vrai Chrome : démo, connexion par QR code
+// face au faux PRONOTE, hors ligne, déconnexion. Échoue à la moindre erreur.
+// Usage : npm run build && npm run ecrans [adresse d'un site déjà en ligne]
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+import puppeteer from "puppeteer-core";
+import QRCode from "qrcode";
+import { preview } from "vite";
+
+import { FauxPronote } from "./faux-pronote.ts";
+
+const enLigne = process.argv[2];
+const serveur = enLigne ? null : await preview({ preview: { port: 4173 } });
+const SITE = enLigne ?? "http://localhost:4173";
+const axe = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+mkdirSync("captures", { recursive: true });
+
+const navigateur = await puppeteer.launch({
+  executablePath: process.env.CHROME ?? "/usr/bin/google-chrome",
+  args: ["--no-sandbox", "--lang=fr-FR"],
+});
+const soucis = [];
+let etape = "";
+
+async function ouvrir(options = {}) {
+  const contexte = await navigateur.createBrowserContext();
+  const page = await contexte.newPage();
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true, ...options.ecran });
+  if (options.sombre) await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+  page.on("pageerror", erreur => soucis.push(`${etape} : ${erreur.message}`));
+  page.on("console", message => { if (message.type() === "error" && !options.erreursPermises) soucis.push(`${etape} : ${message.text()}`); });
+  return page;
+}
+const texte = page => page.evaluate(() => document.body.innerText);
+const cliquer = async (page, libelle) => {
+  const cible = await page.waitForSelector(`::-p-text(${libelle})`, { visible: true });
+  await cible.click();
+};
+const attendre = (page, attendu) => page.waitForFunction(t => document.body.innerText.includes(t), {}, attendu);
+
+async function verifier(page, nom) {
+  etape = nom;
+  await page.evaluate(() => document.fonts.ready);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  await page.screenshot({ path: `captures/${nom}.png`, fullPage: false });
+  const deborde = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+  if (deborde) soucis.push(`${nom} : la page déborde en largeur`);
+  await page.evaluate(await (await import("node:fs/promises")).readFile(axe, "utf8"));
+  const { violations } = await page.evaluate(() => globalThis.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }));
+  for (const v of violations) soucis.push(`${nom} : ${v.id}, ${v.nodes.slice(0, 3).map(n => `${n.target} ${n.any[0]?.message ?? ""}`).join(" ; ")}`);
+}
+
+async function demo(nom, options) {
+  const page = await ouvrir(options);
+  await page.goto(SITE, { waitUntil: "networkidle0" });
+  await verifier(page, `${nom}-bienvenue`);
+  await cliquer(page, "Essayer la démo");
+  await attendre(page, "À rendre");
+  await verifier(page, `${nom}-accueil`);
+  for (const [chemin, attendu] of [["cours", "Semaine du"], ["devoirs", "Ajouter un devoir"], ["notes", "moyenne générale"], ["reglages", "Apparence"], ["a-propos", "Papillon"], ["connexion", "Où trouver"]]) {
+    await page.goto(`${SITE}/${chemin}`, { waitUntil: "networkidle0" });
+    await attendre(page, attendu);
+    await verifier(page, `${nom}-${chemin}`);
+    if (chemin === "cours") {
+      await page.click('.bascule [aria-pressed="false"]');
+      await verifier(page, `${nom}-cours-autre-vue`);
+      await page.click(".case");
+      await page.waitForSelector("dialog[open]");
+      await verifier(page, `${nom}-cours-fiche`);
+    }
+  }
+  return page;
+}
+
+// --- Tous les écrans, en trois tailles et deux thèmes
+await (await demo("telephone")).close();
+await (await demo("telephone-sombre", { sombre: true })).close();
+await (await demo("tablette", { ecran: { width: 820, height: 1180, deviceScaleFactor: 1 } })).close();
+await (await demo("ordinateur", { ecran: { width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false } })).close();
+await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false } })).close();
+{
+  const page = await demo("petit", { ecran: { width: 320, height: 568 } });
+  await page.close();
+}
+
+// --- Devoirs perso, simulateur, hors ligne, déconnexion
+{
+  etape = "parcours démo";
+  const page = await ouvrir({ erreursPermises: true });
+  await page.goto(SITE, { waitUntil: "networkidle0" });
+  await cliquer(page, "Essayer la démo");
+  await attendre(page, "À rendre");
+  await page.goto(`${SITE}/devoirs`, { waitUntil: "networkidle0" });
+  await cliquer(page, "Ajouter un devoir");
+  await page.waitForSelector("dialog[open]");
+  await page.type('[name="matiere"]', "Latin");
+  await page.type('[name="consigne"]', "Traduire si x < 3 & y > 2");
+  await verifier(page, "devoir-formulaire");
+  await page.click("dialog .actions .bouton:last-child");
+  await attendre(page, "Traduire si x < 3 & y > 2");
+  await page.click('[aria-label="Latin, fait"]');
+  await attendre(page, "2 devoirs faits");
+  await new Promise(resolve => setTimeout(resolve, 200)); // Le temps d'écrire sur l'appareil.
+  await page.reload({ waitUntil: "networkidle0" });
+  await attendre(page, "2 devoirs faits");
+
+  await page.goto(`${SITE}/notes`, { waitUntil: "networkidle0" });
+  const avant = await page.$eval(".simulateur dl", dl => dl.textContent);
+  await page.$eval('input[type="range"]', champ => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(champ, "20");
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.notEqual(await page.$eval(".simulateur dl", dl => dl.textContent), avant, "le simulateur doit réagir");
+  await (await page.$(".simulateur")).screenshot({ path: "captures/simulateur.png" });
+
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload({ waitUntil: "networkidle0" });
+  await page.setOfflineMode(true);
+  for (const [chemin, attendu] of [["", "À rendre"], ["cours", "Semaine du"], ["notes", "moyenne générale"], ["connexion", "Où trouver"]]) {
+    await page.goto(`${SITE}/${chemin}`, { waitUntil: "load" });
+    await attendre(page, attendu);
+    if (chemin === "") {
+      await attendre(page, "Hors ligne");
+      await verifier(page, "hors-ligne");
+    }
+  }
+  await page.setOfflineMode(false);
+
+  await page.goto(`${SITE}/reglages`, { waitUntil: "networkidle0" });
+  await cliquer(page, "Quitter la démo");
+  await page.waitForSelector("dialog[open]");
+  await verifier(page, "deconnexion");
+  await page.click("dialog .bouton.rouge");
+  await attendre(page, "Essayer la démo");
+  const reste = await page.evaluate(async () => ({ bases: (await indexedDB.databases()).map(b => b.name).filter(n => n === "sechepas"), local: localStorage.length, session: sessionStorage.length, cookies: document.cookie }));
+  assert.deepEqual(reste, { bases: [], local: 0, session: 0, cookies: "" }, "la déconnexion doit tout effacer");
+  await page.close();
+}
+
+// --- Vraie connexion par QR code, face au faux PRONOTE
+{
+  etape = "connexion";
+  const pronote = new FauxPronote();
+  const page = await ouvrir({ erreursPermises: true });
+  await page.setBypassServiceWorker(true);
+  await page.setRequestInterception(true);
+  page.on("request", requete => {
+    if (!requete.url().endsWith("/api/relais")) return void requete.continue();
+    const { url, methode, corps } = JSON.parse(requete.postData());
+    void requete.respond({ status: 200, contentType: "application/json", body: JSON.stringify(pronote.repondre({ url: new URL(url), methode, corps })) });
+  });
+  await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
+
+  writeFileSync("captures/autre-qr.png", await QRCode.toBuffer("https://exemple.fr", { width: 400 }));
+  writeFileSync("captures/qr.png", await QRCode.toBuffer(pronote.qr(), { width: 700, margin: 3 }));
+  const champ = await page.$('input[type="file"]');
+  await champ.uploadFile("captures/autre-qr.png");
+  await attendre(page, "Ce n’est pas un QR code PRONOTE");
+  await champ.uploadFile("captures/qr.png");
+  await attendre(page, "demo.index-education.net");
+  await verifier(page, "connexion-pin");
+  await page.type('[name="pin"]', "0000");
+  await page.click(".formulaire .bouton:last-child");
+  await attendre(page, "Code ou QR code refusé");
+  await page.$eval('[name="pin"]', entree => { entree.value = ""; });
+  await page.type('[name="pin"]', pronote.pin);
+  await page.click(".formulaire .bouton:last-child");
+  await attendre(page, "Salut Alex");
+  await attendre(page, "Exercice 12");
+  await attendre(page, "Contrôle N2");
+  await verifier(page, "pronote-accueil");
+  assert(!(await texte(page)).includes("alert(1)</script>"));
+
+  await page.goto(`${SITE}/devoirs`, { waitUntil: "networkidle0" });
+  await page.click('[aria-label="Mathématiques, fait"]');
+  await page.waitForFunction(() => document.body.innerText.includes("1 devoir fait"));
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  assert.equal(pronote.faits.get("T1"), true, "la case cochée doit arriver dans PRONOTE");
+
+  pronote.jetons.clear();
+  await page.reload({ waitUntil: "networkidle0" });
+  await attendre(page, "Refaire le QR code");
+  await verifier(page, "pronote-lien-perdu");
+  assert((await texte(page)).includes("Germinal"), "les anciennes données restent lisibles");
+  await page.close();
+}
+
+await navigateur.close();
+await serveur?.close();
+if (soucis.length > 0) {
+  console.error([...new Set(soucis)].join("\n"));
+  process.exit(1);
+}
+console.log("Tous les écrans sont bons.");
+process.exit(0);
