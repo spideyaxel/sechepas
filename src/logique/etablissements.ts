@@ -78,24 +78,39 @@ export function filtrer(liste: Etablissement[], recherche: string): Etablissemen
 /**
  * La version ordinateur de l'espace élève, la seule qui ait le QR code. Sans
  * « fd=1 », PRONOTE renvoie les téléphones vers sa version mobile. Si
- * l'établissement passe par un ENT, l'élève s'y connecte d'abord : enchaîner
- * les deux d'un coup fait passer par trop de redirections, et certains
- * téléphones finissent sur la version mobile ou sur un avertissement.
+ * l'établissement passe par un ENT, PRONOTE y envoie d'abord l'élève.
  */
 export const pageAvecQr = ({ url }: Etablissement) => `${url}/eleve.html?fd=1`;
 
-/** Où se connecter à l'ENT, toujours en HTTPS. `null` si l'établissement n'en a pas. */
-export function pageEnt(cas: string): string | null {
-  if (!URL.canParse(cas)) return null;
-  const url = new URL(cas);
-  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
-  // Un portail (ent.…, www.…) a sa page d'accueil. Sinon, c'est un serveur de connexion seul.
-  return /^(ent|www)[.\d-]/.test(url.hostname) ? `https://${url.host}/` : `https://${url.host}${url.pathname.replace(/\/+$/, "")}/login`;
+// Les ENT Edifice (ex-NEO), d'après le code libre d'edificeio/entcore et pronotepy.
+const EDIFICE = new RegExp(`^(${[
+  "ent.ecollege78.fr", "ent77.seine-et-marne.fr", "ent.iledefrance.fr", "ent.parisclassenumerique.fr", "mon.lyceeconnecte.fr",
+  "www.moncollege-ent.essonne.fr", "monecole-ent.essonne.fr", "moncollege-ent.var.fr", "ent.l-educdenormandie.fr", "enthdf.fr",
+  "www.eduprovence.fr", "www.aucollege84.vaucluse.fr", "ent04.fr", "ent.colleges05.fr", "ent.leia.corsica", "karukera.ac-guadeloupe.fr",
+  "wilapa-guyane.com", "colibri.ac-martinique.fr", "ariane57.moselle-education.fr", "panda.vosges.fr", "nati.pf",
+].map(hote => hote.replaceAll(".", "\\.")).join("|")}|[a-z0-9-]+\\.(edifice\\.io|opendigitaleducation\\.com))$`);
+
+/**
+ * L'adresse qui connecte l'élève à son ENT puis l'amène à la page du QR code.
+ *
+ * Les ENT Edifice enchaînent des redirections dont certaines, comme sur l'ENT 78,
+ * passent par du HTTP : l'iPhone s'arrête alors sur « Cette connexion n'est pas
+ * sécurisée ». Ouvrir directement leur page de connexion, avec l'adresse de
+ * retour en HTTPS, évite tout ça. Pour les autres, `null` : le lien de PRONOTE
+ * suffit.
+ */
+export function pageConnexion(entree: string): string | null {
+  if (!URL.canParse(entree)) return null;
+  const { hostname, pathname, searchParams } = new URL(entree);
+  const service = searchParams.get("service");
+  if (!service || !EDIFICE.test(hostname)) return null;
+  const retour = `https://${hostname}${pathname}?service=${encodeURIComponent(service)}`;
+  return `https://${hostname}/auth/login?callback=${encodeURIComponent(retour)}`;
 }
 
-export async function trouverEnt({ url }: Etablissement): Promise<string | null> {
-  const { content } = await customFetcher({ url: new URL(`${url}/InfoMobileApp.json?id=0D264427-EEFC-4810-A9E9-346942A862A4`) });
-  return pageEnt(content);
+/** Demande à PRONOTE, par le relais, à quel ENT il renvoie. */
+export async function trouverConnexion(etablissement: Etablissement): Promise<string | null> {
+  return pageConnexion((await customFetcher({ url: new URL(pageAvecQr(etablissement)) })).content);
 }
 
 /** Quatre chiffres différents, faciles à recopier. */

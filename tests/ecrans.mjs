@@ -156,7 +156,7 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
     if (requete.url() === "https://www.index-education.com/swie/geoloc.php") return void json(ANNUAIRE);
     if (!requete.url().endsWith("/api/relais")) return void requete.continue();
     const { url, methode, corps } = JSON.parse(requete.postData());
-    if (url.includes("InfoMobileApp")) return void json({ statut: 200, contenu: "https://ent.ecollege78.fr/cas" });
+    if (url.endsWith("/eleve.html?fd=1")) return void json({ statut: 302, contenu: `https://ent.ecollege78.fr/cas/login?service=${encodeURIComponent(url)}` });
     void requete.respond({ status: 200, contentType: "application/json", body: JSON.stringify(pronote.repondre({ url: new URL(url), methode, corps })) });
   });
   await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
@@ -170,7 +170,7 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await verifier(page, "connexion-etablissement");
   await page.type('input[type="search"]', "jean moulin");
   await cliquer(page, "Collège Jean Moulin");
-  await attendre(page, "Ouvrir ent.ecollege78.fr");
+  await attendre(page, "Ouvrir PRONOTE");
   await verifier(page, "connexion-etapes");
   await page.screenshot({ path: "captures/connexion-etapes-entier.png", fullPage: true });
   await Promise.all([
@@ -179,7 +179,7 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   ]);
   for (const autre of await page.browserContext().pages()) if (autre !== page) await autre.close();
   await page.bringToFront();
-  assert.deepEqual(await page.$$eval("ol a", liens => liens.map(a => a.href)), ["https://ent.ecollege78.fr/", "https://demo.index-education.net/pronote/eleve.html?fd=1"]);
+  assert.deepEqual(await page.$$eval("ol a", liens => liens.map(a => a.href)), [`https://ent.ecollege78.fr/auth/login?callback=${encodeURIComponent(`https://ent.ecollege78.fr/cas/login?service=${encodeURIComponent("https://demo.index-education.net/pronote/eleve.html?fd=1")}`)}`]);
   await cliquer(page, "Ça ne marche pas");
   await verifier(page, "connexion-aide");
   await page.screenshot({ path: "captures/connexion-etapes-entier.png", fullPage: true });

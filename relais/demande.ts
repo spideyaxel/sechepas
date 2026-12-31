@@ -9,11 +9,10 @@ export interface Demande {
 export const TAILLE_MAX_DEMANDE = 256 * 1024;
 
 // Les seules pages de PRONOTE dont Sèchepas a besoin : l'ouverture de l'espace
-// élève, la fiche publique de l'établissement et l'appel de fonctions. Tout le
-// reste est refusé.
+// élève, son entrée (pour savoir par quel ENT passer) et l'appel de fonctions.
+// Tout le reste est refusé.
 const PAGE_ELEVE = /\/mobile\.eleve\.html$/;
-export const FICHE = /\/InfoMobileApp\.json$/;
-const PARAMETRE_FICHE = "?id=0D264427-EEFC-4810-A9E9-346942A862A4";
+export const ENTREE = /\/eleve\.html$/;
 const APPEL_FONCTION = /\/appelfonction\/6\/\d{1,12}\/[0-9a-fA-F]{1,256}$/;
 const PARAMETRES_PAGE = new Set(["fd", "login", "bydlg"]);
 const PORTS = new Set(["", "443", "8443"]);
@@ -41,7 +40,7 @@ export function lireDemande(brut: unknown): Demande | null {
 
   if (methode === "GET") {
     if (corps !== undefined) return null;
-    if (FICHE.test(url.pathname)) return url.search === PARAMETRE_FICHE ? { url, methode } : null;
+    if (ENTREE.test(url.pathname)) return url.search === "?fd=1" ? { url, methode } : null;
     if (!PAGE_ELEVE.test(url.pathname)) return null;
     for (const nom of url.searchParams.keys()) if (!PARAMETRES_PAGE.has(nom)) return null;
     return { url, methode };

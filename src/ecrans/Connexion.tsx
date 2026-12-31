@@ -7,7 +7,7 @@ import type { Souci } from "../erreurs";
 import { connecter, dire } from "../etat";
 import { Icone } from "../icones";
 import { estApple, estInstallee } from "../installation";
-import { creerCode, type Etablissement, pageAvecQr, trouverEnt } from "../logique/etablissements";
+import { creerCode, type Etablissement, pageAvecQr, trouverConnexion } from "../logique/etablissements";
 import { lireCamera, lireImage } from "../logique/lecteurQr";
 import { prendrePartage } from "../logique/partage";
 import { aller, lien } from "../routeur";
@@ -82,20 +82,20 @@ export default function Connexion() {
   const [camera, setCamera] = useState(false);
   const [souci, setSouci] = useState<Souci | null>(null);
   const [enCours, setEnCours] = useState(false);
-  const [ent, setEnt] = useState<string | null>(null);
+  const [page, setPage] = useState<string | null>(null);
 
-  const adresse = depart?.etablissement?.url;
+  const choisi = depart?.etablissement;
   useEffect(() => {
-    setEnt(null);
-    if (!adresse) return;
+    setPage(null);
+    if (!choisi) return;
     let abandon = false;
-    // Sans réponse, le bouton mène à PRONOTE, qui renvoie lui-même vers l'ENT.
-    trouverEnt(depart!.etablissement!).then(trouve => { if (!abandon) setEnt(trouve); }, () => {});
+    // Sans réponse, le lien de PRONOTE, qui renvoie lui-même vers l'ENT.
+    trouverConnexion(choisi).catch(() => null).then(trouvee => { if (!abandon) setPage(trouvee ?? pageAvecQr(choisi)); });
     return () => { abandon = true; };
-  }, [adresse]);
+  }, [choisi?.url]);
 
   const copierLien = async () => {
-    const copie = await navigator.clipboard.writeText(pageAvecQr(depart!.etablissement!)).then(() => true, () => false);
+    const copie = await navigator.clipboard.writeText(page!).then(() => true, () => false);
     dire(copie ? "Lien copié." : "Copie impossible. Reste appuyé sur le bouton bleu pour copier son lien.");
   };
 
@@ -184,28 +184,29 @@ export default function Connexion() {
         </p>
         <ol className="etapes">
           <li><div>
-            <h2>Connecte-toi{ent && " à ton ENT"}</h2>
-            <p>C’est le vrai site : Sèchepas ne voit pas ton mot de passe.</p>
-            <a className="bouton" href={ent ?? pageAvecQr(etablissement)} target="_blank" rel="noopener noreferrer">{ent ? `Ouvrir ${new URL(ent).host}` : "Me connecter"} <Icone nom="lien" taille={20} /></a>
-            <p>Dès que tu vois ton accueil, <strong>reviens ici</strong>. Déjà connecté ? Passe à la suite.</p>
+            <h2>Ouvre PRONOTE</h2>
+            <p>Retiens d’abord ce code, il va te servir :</p>
+            <p className="code-pronote"><mark className="fluo">{code}</mark></p>
+            {page
+              ? <a className="bouton" href={page} target="_blank" rel="noopener noreferrer">Ouvrir PRONOTE <Icone nom="lien" taille={20} /></a>
+              : <button type="button" className="bouton" disabled>Je cherche ton ENT…</button>}
+            <p>Connecte-toi si on te le demande. C’est le vrai site{page && <> (<strong>{new URL(page).host}</strong>)</>} : Sèchepas ne voit pas ton mot de passe.</p>
           </div></li>
           <li><div>
-            <h2>Affiche ton QR code</h2>
-            <p>Retiens ce code, PRONOTE va te le demander :</p>
-            <p className="code-pronote"><mark className="fluo">{code}</mark></p>
-            <a className="bouton" href={pageAvecQr(etablissement)} target="_blank" rel="noopener noreferrer">Ouvrir la page du QR code <Icone nom="lien" taille={20} /></a>
+            <h2>Touche le petit QR code vert</h2>
             <Repere />
-            <p>Touche le petit QR code vert, tout en haut, à droite de ton nom. Zoome si c’est petit. Mets <strong>{code}</strong>, puis « Générer le QR Code ».</p>
+            <p>Il est tout en haut, à droite de ton nom. Zoome si c’est petit. Mets <strong>{code}</strong>, puis « Générer le QR Code ».</p>
             <details>
               <summary>Ça ne marche pas</summary>
+              <h3>Page toute verte en haut, ou accueil de l’ENT</h3>
+              <p>Ce n’est pas la bonne page, mais tu es connecté. Reviens ici et rappuie sur « Ouvrir PRONOTE ».</p>
               <h3>« Cette connexion n’est pas sécurisée », ou rien ne s’ouvre</h3>
-              <p>N’appuie pas sur Continuer. Ouvre {ent ? <strong>{new URL(ent).host}</strong> : "ton ENT"} dans {estApple() ? "Safari" : "ton navigateur"}. S’il ne s’ouvre pas non plus, c’est lui qui a un problème : réessaie plus tard.</p>
-              <h3>Le haut de la page est tout vert</h3>
-              <p>C’est la version téléphone, elle n’a pas de QR code. Reviens ici et rappuie sur « Ouvrir la page du QR code ».</p>
-              <h3>Toujours pareil</h3>
-              <p>Connecte-toi à l’ENT dans {estApple() ? "Safari" : "ton navigateur"}, puis colle ce lien dans la barre d’adresse.</p>
-              <button type="button" className="bouton discret" onClick={() => void copierLien()}>Copier le lien</button>
-              {estApple() && <p>Encore la page verte ? Dans Réglages, Apps, Safari, active « Version pour ordinateur » pour tous les sites, puis rouvre le lien. Tu pourras la couper après.</p>}
+              <p>N’appuie pas sur Continuer. Copie ce lien et colle-le dans la barre d’adresse de {estApple() ? "Safari" : "ton navigateur"}.</p>
+              <button type="button" className="bouton discret" disabled={!page} onClick={() => void copierLien()}>Copier le lien</button>
+              {estApple() && <>
+                <h3>Toujours la page verte</h3>
+                <p>Dans Réglages, Apps, Safari, active « Version pour ordinateur » pour tous les sites, puis colle le lien dans Safari. Tu pourras la couper après.</p>
+              </>}
             </details>
           </div></li>
           <li><div>

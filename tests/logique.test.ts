@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { generateMockGrades, generateMockHomeworks, generateMockPeriods, generateMockTimetable } from "../services/mock/data";
 import { type Course, CourseStatus, CourseType } from "../services/shared/timetable";
 import { grouper, urgence } from "../src/logique/devoirs";
-import { chercherCommunes, chercherEtablissements, creerCode, depuisAdresse, filtrer, pageAvecQr, pageEnt } from "../src/logique/etablissements";
+import { chercherCommunes, chercherEtablissements, creerCode, depuisAdresse, filtrer, pageAvecQr, pageConnexion } from "../src/logique/etablissements";
 import { bornes, placer } from "../src/logique/grille";
 import { journeeAMontrer, phraseDuMoment } from "../src/logique/journee";
 import { dernieresNotes, periodeAMontrer, simuler } from "../src/logique/notes";
@@ -194,11 +194,17 @@ describe("choix de l'établissement", () => {
     expect(depuisAdresse("Versailles")).toBeNull();
   });
 
-  it("mène à l'ENT, toujours en HTTPS", () => {
-    expect(pageEnt("https://ent.ecollege78.fr/cas")).toBe("https://ent.ecollege78.fr/");
-    expect(pageEnt("http://www.moncollege-ent.essonne.fr/cas")).toBe("https://www.moncollege-ent.essonne.fr/");
-    expect(pageEnt("https://cas.exemple.fr/cas/")).toBe("https://cas.exemple.fr/cas/login");
-    expect(["", "javascript:alert(1)", "https://a:b@ent.fr/cas"].map(pageEnt)).toEqual([null, null, null]);
+  it("ouvre la page de connexion des ENT Edifice, avec un retour en HTTPS", () => {
+    const service = "https://0781234A.index-education.net/pronote/eleve.html?fd=1&p=daCas";
+    const adresse = pageConnexion(`http://ent.ecollege78.fr/cas/login?service=${service.replace("&", "%26")}`)!;
+    expect(adresse.startsWith("https://ent.ecollege78.fr/auth/login?callback=https%3A%2F%2Fent.ecollege78.fr%2Fcas%2Flogin%3Fservice%3D")).toBe(true);
+    // Déplié deux fois, on retrouve l'adresse exacte de PRONOTE, majuscules comprises.
+    const retour = new URL(new URL(adresse).searchParams.get("callback")!);
+    expect(retour.searchParams.get("service")).toBe(service);
+    // La page de l'ENT coupe l'adresse au premier « & » : il ne doit pas y en avoir.
+    expect(adresse).not.toContain("&");
+    expect(pageConnexion("https://neoconnect.opendigitaleducation.com/cas/login?service=x")).not.toBeNull();
+    expect(["", "https://ent.ecollege78.fr/cas/login", "https://cas.autre.fr/login?service=x", "https://ent.ecollege78.fr.pirate.fr/cas/login?service=x"].map(pageConnexion)).toEqual([null, null, null, null]);
   });
 
   it("propose un code de quatre chiffres différents", () => {
