@@ -60,6 +60,9 @@ export default defineConfig({
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
+        // Sans ça, une nouvelle version attend que tous les onglets soient fermés.
+        skipWaiting: true,
+        clientsClaim: true,
         importScripts: ["partage.js"],
       },
       manifest: {

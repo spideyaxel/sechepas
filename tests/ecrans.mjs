@@ -218,7 +218,8 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   const pronote = new FauxPronote(new Date(), false);
   const page = await ouvrir({ erreursPermises: true });
   await page.goto(SITE, { waitUntil: "networkidle0" });
-  await page.evaluate(() => navigator.serviceWorker.ready);
+  // Le service worker prend la main tout de suite : c'est ce qui permet aussi de se mettre à jour seul.
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
   await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
   pronote.pin = "2738";
   await page.evaluate(() => new Promise((resolve, reject) => {
