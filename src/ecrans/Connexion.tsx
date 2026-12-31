@@ -1,8 +1,18 @@
+import "../styles/scenes.css";
+import "../styles/connexion.css";
+
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { type CodeQr, lireCodeQr } from "@/utils/pronote/qrcode";
 
+import { calme } from "../apparence";
 import { ChoixEtablissement } from "../composants/ChoixEtablissement";
+import { rang } from "../composants/commun";
+import { EncreDeLEntete, Entete } from "../composants/Entete";
+import { Film, FILMS_PRETS } from "../composants/Film";
+import type { Humeur } from "../composants/Mascotte";
+import { type NomScene, Scene, Vignette } from "../composants/Scenes";
+import { rideau } from "../encre/Rideau";
 import type { Souci } from "../erreurs";
 import { connecter, dire } from "../etat";
 import { Icone } from "../icones";
@@ -41,22 +51,9 @@ function Camera({ trouver, echouer }: { trouver: (texte: string) => void; echoue
   return <div className="viseur-camera"><video ref={video} playsInline muted aria-label="Image de la caméra" /></div>;
 }
 
-/** Où est le bouton QR code dans PRONOTE, redessiné. */
-function Repere() {
+function BoutonImage({ libelle, recevoir, className = "" }: { libelle: string; recevoir: (fichier: Blob) => void; className?: string }) {
   return (
-    <svg className="repere-qr" viewBox="0 0 320 64" role="img" aria-label="En haut de PRONOTE : ton nom, puis le petit QR code vert, puis le bouton pour quitter.">
-      <rect width="320" height="64" rx="12" className="papier" />
-      <text x="16" y="38">Espace Élèves - TOI (3A)</text>
-      <circle cx="233" cy="32" r="24" className="cible" />
-      <g transform="translate(220 19) scale(1.08)"><path className="vert" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM13 14h3v3M20 13v4M13 20h3M19 20h2" /></g>
-      <path className="gris" d="M283 24a11 11 0 1 0 12 0M289 19v13" />
-    </svg>
-  );
-}
-
-function BoutonImage({ libelle, recevoir, principal }: { libelle: string; recevoir: (fichier: Blob) => void; principal?: boolean }) {
-  return (
-    <label className={principal ? "bouton" : "bouton discret"}>
+    <label className={`bouton ${className}`}>
       <Icone nom="image" taille={20} /> {libelle}
       <input type="file" accept="image/*" className="cache" onChange={evenement => {
         const fichier = evenement.target.files?.[0];
@@ -67,31 +64,72 @@ function BoutonImage({ libelle, recevoir, principal }: { libelle: string; recevo
   );
 }
 
+const Code = ({ children }: { children: string }) => (
+  <p className="code-pronote" aria-label={`Ton code : ${[...children].join(" ")}`}>{[...children].map((chiffre, i) => <span key={i} className="titre entre" style={rang(i)}>{chiffre}</span>)}</p>
+);
+
 /** Gardé sur l'appareil : le téléphone peut fermer Sèchepas pendant que l'élève est dans PRONOTE. */
 interface Depart {
   etablissement: Etablissement | null;
   /** Le code à mettre dans PRONOTE. Choisi ici, donc pas à retaper au retour. */
   code: string;
+  /** PRONOTE a été ouvert : au retour, on demande la capture. */
+  parti?: boolean;
 }
+
+/** Ce que l'élève peut voir en arrivant dans PRONOTE, et quoi faire dans chaque cas. */
+const VUES: { nom: NomScene | "ordi"; vu: string; titre: (apple: boolean) => string; texte: (apple: boolean, code: string) => string }[] = [
+  {
+    nom: "qr", vu: "Un petit QR code vert", titre: () => "Parfait, touche-le",
+    texte: (_, code) => `Mets ${code}, puis « Générer le QR Code ». Fais une capture d’écran et reviens ici.`,
+  },
+  {
+    nom: "verte", vu: "Du vert, mais pas de QR code", titre: () => "C’est la version téléphone",
+    texte: apple => apple
+      ? "Touche le petit bouton à gauche de l’adresse, puis « Version pour ordinateur ». Le QR code arrive en haut."
+      : "Touche ⋮ en haut à droite, puis « Version pour ordinateur ». Le QR code arrive en haut.",
+  },
+  {
+    nom: "securise", vu: "« Pas sécurisée », ou rien", titre: apple => apple ? "N’appuie pas sur Continuer" : "L’ENT ne répond pas",
+    texte: apple => apple
+      ? "Ton iPhone cache ton adresse, et l’ENT refuse. Touche le petit bouton à gauche de l’adresse, puis « Afficher l’adresse IP ». Toujours bloqué ? Copie le lien et ouvre-le dans l’appli Google."
+      : "Coupe ton VPN si tu en as un, puis réessaie. Toujours bloqué ? Copie le lien et ouvre-le dans un autre navigateur.",
+  },
+  {
+    nom: "ent", vu: "L’accueil de mon ENT", titre: () => "Tu y es presque",
+    texte: () => "Tu es connecté. Rouvre PRONOTE d’ici : cette fois, tu arriveras au bon endroit.",
+  },
+  {
+    nom: "ordi", vu: "Rien, mais j’ai un ordi", titre: () => "Encore plus simple",
+    texte: (_, code) => `Sur l’ordi, ouvre PRONOTE et clique sur le petit QR code vert, à droite de ton nom. Mets ${code}, puis scanne le grand QR code ici.`,
+  },
+];
 
 export default function Connexion() {
   const [depart, setDepart] = useState<Depart | null>(null);
   const [direct, setDirect] = useState(false);
+  const [vue, setVue] = useState<typeof VUES[number]["nom"] | null>(null);
+  const [bloque, setBloque] = useState(false);
   const [qr, setQr] = useState<CodeQr | null>(null);
   const [aSaisir, setASaisir] = useState(false);
   const [camera, setCamera] = useState(false);
   const [souci, setSouci] = useState<Souci | null>(null);
   const [enCours, setEnCours] = useState(false);
-
-  const copierLien = async (choisi: Etablissement) => {
-    const copie = await navigator.clipboard.writeText(pageAvecQr(choisi)).then(() => true, () => false);
-    dire(copie ? "Lien copié." : "Copie impossible. Reste appuyé sur le bouton bleu pour copier son lien.");
-  };
+  const [film, setFilm] = useState(false);
+  const apple = estApple();
+  const solution = useRef<HTMLDivElement>(null);
+  useEffect(() => { void solution.current?.scrollIntoView({ behavior: calme() ? "auto" : "smooth", block: "nearest" }); }, [vue]);
 
   const retenir = (nouveau: Depart) => {
     setDepart(nouveau);
     // Stockage bloqué : le parcours marche quand même tant que la page reste ouverte.
     ecrire("connexion", nouveau).catch(() => {});
+  };
+  const enHaut = () => scrollTo({ top: 0, behavior: "smooth" });
+
+  const copierLien = async (choisi: Etablissement) => {
+    const copie = await navigator.clipboard.writeText(pageAvecQr(choisi)).then(() => true, () => false);
+    dire(copie ? "Lien copié." : "Copie impossible. Reste appuyé sur « Ouvrir PRONOTE » pour copier son lien.");
   };
 
   const essayer = async (code: CodeQr, pin: string, etablissement: Etablissement | null) => {
@@ -101,7 +139,7 @@ export default function Connexion() {
     if (!probleme) {
       // L'établissement servira à la prochaine reconnexion, le code non.
       retenir({ etablissement, code: creerCode() });
-      aller("/");
+      void rideau(() => aller("/"), "joie");
       return;
     }
     setSouci(probleme);
@@ -140,23 +178,34 @@ export default function Connexion() {
   };
 
   if (!depart) return null;
-  const { etablissement, code } = depart;
+  const { etablissement, code, parti } = depart;
 
   const viseur = camera && <Camera trouver={recevoir} echouer={probleme => { setCamera(false); setSouci(probleme); }} />;
   const boutonCamera = (
-    <button type="button" className="bouton discret" onClick={() => { setSouci(null); setCamera(!camera); }}>
+    <button type="button" className="bouton" onClick={() => { setSouci(null); setCamera(!camera); }}>
       <Icone nom="camera" taille={20} /> {camera ? "Éteindre la caméra" : "Scanner avec la caméra"}
     </button>
   );
+  const ouvrir = (libelle: string, className: string) => etablissement && (
+    // « origin » : certains ENT refusent une visite qui n'annonce pas d'où elle vient.
+    <a className={`bouton ${className}`} href={pageAvecQr(etablissement)} target="_blank" rel="noopener" referrerPolicy="origin"
+      onClick={() => setTimeout(() => { retenir({ ...depart, parti: true }); scrollTo(0, 0); }, 700)}>
+      {libelle} <Icone nom="lien" taille={20} />
+    </a>
+  );
 
+  let entete: { etape: string; lignes: string[]; niveau: number; humeur: Humeur; phrase: string; retour?: () => void };
   let contenu;
+
   if (qr && !aSaisir) {
-    contenu = <p role="status">QR code lu. Connexion à PRONOTE…</p>;
+    entete = { etape: "Étape 3 sur 3", lignes: ["QR code", "bien lu"], niveau: 1, humeur: "joie", phrase: "Je me connecte à PRONOTE…" };
+    contenu = <p role="status" className="attente"><span className="tourne" /> Ça prend quelques secondes.</p>;
   } else if (qr) {
+    entete = { etape: "Étape 3 sur 3", lignes: ["Et ton", "code ?"], niveau: .9, humeur: "content", phrase: "Les 4 chiffres que tu as mis dans PRONOTE.", retour: () => { setQr(null); setSouci(null); } };
     contenu = (
-      <form onSubmit={valider} className="formulaire">
+      <form onSubmit={valider} className="formulaire carte">
         <p>QR code lu. Il est lié à <strong>{new URL(qr.url).host}</strong>.</p>
-        <label>Le code à 4 chiffres mis dans PRONOTE
+        <label>Le code à 4 chiffres
           <input name="pin" className="pin" required inputMode="numeric" pattern="[0-9]{4}" minLength={4} maxLength={4} autoComplete="off" autoFocus title="4 chiffres" defaultValue={etablissement ? code : ""} disabled={enCours} />
         </label>
         <div className="actions">
@@ -165,78 +214,114 @@ export default function Connexion() {
         </div>
       </form>
     );
-  } else if (etablissement) {
+  } else if (direct) {
+    entete = { etape: "J’ai déjà un QR code", lignes: ["Montre-moi", "ton QR code"], niveau: .7, humeur: "clin", phrase: "Celui créé dans PRONOTE, il y a moins de 10 minutes.", retour: () => { setDirect(false); setCamera(false); setSouci(null); } };
+    contenu = (
+      <div className="carte pile">
+        {viseur}
+        {boutonCamera}
+        <BoutonImage className="discret" libelle="Importer une image" recevoir={recevoirImage} />
+      </div>
+    );
+  } else if (!etablissement) {
+    entete = { etape: "Étape 1 sur 3", lignes: ["C’est quoi", "ton bahut ?"], niveau: .25, humeur: "content", phrase: "Commence par ta ville, je le retrouve." };
     contenu = (
       <>
-        <p className="choisi"><strong>{etablissement.nom}</strong>
-          <button type="button" className="bouton discret" onClick={() => { setSouci(null); retenir({ ...depart, etablissement: null }); }}>Changer</button>
-        </p>
-        <ol className="etapes">
-          <li><div>
-            <h2>Ouvre PRONOTE</h2>
-            <p>Retiens d’abord ce code, il va te servir :</p>
-            <p className="code-pronote"><mark className="fluo">{code}</mark></p>
-            <p>Puis connecte-toi comme d’habitude (ENT, ÉduConnect…). C’est le vrai site : Sèchepas ne voit pas ton mot de passe.</p>
-            {/* « origin » : certains ENT refusent une visite qui n'annonce pas d'où elle vient. */}
-            <a className="bouton" href={pageAvecQr(etablissement)} target="_blank" rel="noopener" referrerPolicy="origin">Ouvrir PRONOTE <Icone nom="lien" taille={20} /></a>
-          </div></li>
-          <li><div>
-            <h2>Touche le petit QR code vert</h2>
-            <Repere />
-            <p>Il est tout en haut, à droite de ton nom. Zoome si c’est petit. Mets <strong>{code}</strong>, puis « Générer le QR Code ».</p>
-            <details>
-              <summary>Je vois autre chose</summary>
-              <h3>L’accueil de l’ENT</h3>
-              <p>Tu es connecté. Reviens ici et rappuie sur « Ouvrir PRONOTE ».</p>
-              <h3>Une page verte, sans QR code</h3>
-              <p>C’est la version téléphone. {estApple()
-                ? "Touche le bouton à gauche de l’adresse, puis « Version pour ordinateur »."
-                : "Ouvre le menu ⋮ du navigateur, puis coche « Version pour ordinateur »."}</p>
-              <h3>« Cette connexion n’est pas sécurisée », ou rien ne s’ouvre</h3>
-              {estApple()
-                ? <p>N’appuie pas sur Continuer. Ton iPhone cache ton adresse et l’ENT le refuse : touche le bouton à gauche de l’adresse, puis « Afficher l’adresse IP ». Sinon, copie ce lien et ouvre-le dans l’appli Google.</p>
-                : <p>Coupe ton VPN si tu en as un, puis réessaie. Sinon, copie ce lien et ouvre-le dans un autre navigateur.</p>}
-              <button type="button" className="bouton discret" onClick={() => void copierLien(etablissement)}>Copier le lien</button>
-            </details>
-          </div></li>
-          <li><div>
-            <h2>Fais une capture d’écran</h2>
-            <p>Puis reviens ici et choisis-la. Sèchepas fait le reste.</p>
-            <BoutonImage principal libelle="Choisir ma capture" recevoir={recevoirImage} />
-            {estInstallee() && !estApple() && <p className="aide">Encore plus court : dans la capture, appuie sur Partager, puis Sèchepas.</p>}
-          </div></li>
-        </ol>
-        <details open={camera}>
-          <summary>Le QR code est sur un autre écran</summary>
-          {viseur}
-          <div className="actions">{boutonCamera}</div>
-        </details>
+        <div className="carte">
+          <ChoixEtablissement choisir={choisi => { setSouci(null); retenir({ etablissement: choisi, code: creerCode() }); scrollTo(0, 0); }} />
+        </div>
+        <button type="button" className="bouton discret" onClick={() => setDirect(true)}><Icone nom="qr" taille={20} /> J’ai déjà un QR code</button>
+        <p className="promesse"><Icone nom="cadenas" /> Sèchepas ne te demande jamais ton mot de passe. La clé que PRONOTE lui donne reste sur cet appareil.</p>
       </>
     );
-  } else if (direct) {
+  } else if (!parti) {
+    const gestes: { nom: NomScene; titre: string; texte: string; legende: string }[] = [
+      { nom: "connexion", titre: "Connecte-toi", texte: "Comme d’habitude (ENT, ÉduConnect…). C’est le vrai site : Sèchepas ne voit pas ton mot de passe.", legende: "Sur la page de ton ENT, tu entres ton identifiant et ton mot de passe, puis tu te connectes." },
+      { nom: "qr", titre: "Touche le petit QR code vert", texte: "Tout en haut, à droite de ton nom. Mets ton code, puis « Générer le QR Code ».", legende: "En haut de PRONOTE, à droite de ton nom, tu touches le petit QR code vert. Tu entres ton code, et un grand QR code s’affiche." },
+      { nom: "capture", titre: "Fais une capture d’écran", texte: "Avec le grand QR code dessus. Puis reviens ici.", legende: "Tu appuies sur les deux boutons du téléphone en même temps pour prendre une capture d’écran du QR code." },
+    ];
+    entete = { etape: "Étape 2 sur 3", lignes: ["3 gestes", "dans PRONOTE"], niveau: .55, humeur: "clin", phrase: "Regarde d’abord, puis lance-toi.", retour: () => { setSouci(null); retenir({ ...depart, etablissement: null }); } };
     contenu = (
       <>
-        {viseur}
-        <div className="actions empilees">{boutonCamera}<BoutonImage libelle="Importer une image" recevoir={recevoirImage} /></div>
-        <p className="suite"><button type="button" className="bouton discret" onClick={() => { setDirect(false); setCamera(false); setSouci(null); }}>Je n’ai pas de QR code</button></p>
+        <section className="carte memo">
+          <h2>Retiens ce code</h2>
+          <Code>{code}</Code>
+          <p className="aide">PRONOTE va te le demander. Pour {etablissement.nom}.</p>
+        </section>
+        <ol className="gestes">
+          {gestes.map(({ nom, titre, texte, legende }, i) => (
+            <li key={nom} className="carte entre" style={rang(i)}>
+              <Scene nom={nom} legende={legende} code={code} apple={apple} />
+              <h2>{titre}</h2>
+              <p>{texte}</p>
+            </li>
+          ))}
+        </ol>
+        {FILMS_PRETS && <button type="button" className="bouton discret" onClick={() => setFilm(true)}><Icone nom="lecture" taille={20} /> Voir la vidéo</button>}
+        <div className="appel">{ouvrir("Ouvrir PRONOTE", "jaune large")}</div>
       </>
     );
   } else {
+    const choisie = VUES.find(({ nom }) => nom === vue);
+    const revoir = () => { setVue(null); setBloque(false); setCamera(false); setSouci(null); retenir({ ...depart, parti: false }); scrollTo(0, 0); };
+    entete = { etape: "Étape 3 sur 3", lignes: ["T’as ta", "capture ?"], niveau: .82, humeur: bloque ? "inquiet" : "surpris", phrase: bloque ? "Pas de panique, on va trouver." : "Celle avec le grand QR code.", retour: revoir };
     contenu = (
       <>
-        <ChoixEtablissement choisir={choisi => { setSouci(null); retenir({ etablissement: choisi, code: creerCode() }); scrollTo(0, 0); }} />
-        <p className="suite"><button type="button" className="bouton discret" onClick={() => setDirect(true)}><Icone nom="qr" taille={20} /> J’ai déjà un QR code</button></p>
-        <p className="aide">Sèchepas ne te demande jamais ton mot de passe. La clé que PRONOTE lui donne reste sur cet appareil.</p>
+        <section className="carte pile">
+          <Scene nom="choix" legende="Tu choisis la capture d’écran du QR code dans tes photos." />
+          <BoutonImage className="large" libelle="Choisir ma capture" recevoir={recevoirImage} />
+          {estInstallee() && !apple && <p className="aide">Encore plus court : dans la capture, appuie sur Partager, puis Sèchepas.</p>}
+          {!bloque && <button type="button" className="bouton discret large" onClick={() => setBloque(true)}>Non, je suis bloqué</button>}
+        </section>
+        {bloque && (
+          <section className="blocage">
+            <h2 id="titre-blocage">Dans PRONOTE, tu vois quoi ?</h2>
+            <div className="vues" role="group" aria-labelledby="titre-blocage">
+              {VUES.map(({ nom, vu }, i) => (
+                <button type="button" key={nom} className="entre" style={rang(i)} aria-pressed={vue === nom} onClick={() => { setVue(nom); setCamera(false); }}>
+                  {nom === "ordi" ? <span className="vignette ordi"><Icone nom="ordi" taille={44} /></span> : <Vignette nom={nom} apple={apple} />}
+                  <span>{vu}</span>
+                </button>
+              ))}
+            </div>
+            {choisie && (
+              <div key={choisie.nom} ref={solution} className="carte pile solution entre" role="status">
+                {choisie.nom !== "ordi" && <Scene nom={choisie.nom} legende={choisie.texte(apple, code)} code={code} apple={apple} />}
+                <h3>{choisie.titre(apple)}</h3>
+                <p>{choisie.texte(apple, code)}</p>
+                {choisie.nom === "ordi" ? <>{viseur}{boutonCamera}</> : ouvrir("Rouvrir PRONOTE", "")}
+                {choisie.nom === "securise" && <button type="button" className="bouton discret" onClick={() => void copierLien(etablissement)}><Icone nom="copier" taille={20} /> Copier le lien</button>}
+              </div>
+            )}
+          </section>
+        )}
+        <div className="rappel">
+          <p>Ton code : <strong className="titre">{code}</strong></p>
+          <button type="button" className="bouton discret" onClick={() => { revoir(); enHaut(); }}>Revoir les 3 gestes</button>
+        </div>
       </>
     );
   }
 
   return (
-    <main id="contenu" tabIndex={-1} className="etroit">
-      <a className="retour" {...lien("/")}><Icone nom="gauche" taille={20} /> Retour</a>
-      <h1>Connecter PRONOTE</h1>
-      {souci && <div className="probleme" role="alert"><p><strong>{souci.titre}.</strong> {souci.aide}</p></div>}
-      {contenu}
-    </main>
+    <div className="scene connexion">
+      <EncreDeLEntete />
+      <main id="contenu" tabIndex={-1}>
+        <Entete
+          avant={<>{entete.retour
+            ? <button type="button" className="rond" onClick={entete.retour} aria-label="Revenir en arrière"><Icone nom="gauche" /></button>
+            : <a className="rond" {...lien("/")} aria-label="Quitter la connexion"><Icone nom="gauche" /></a>}
+          <span className="salut">{entete.etape}</span></>}
+          lignes={entete.lignes} max={72} niveau={entete.niveau} humeur={entete.humeur}
+        >
+          <p>{entete.phrase}</p>
+        </Entete>
+        <div className="contenu pile">
+          {souci && <div className="probleme" role="alert"><p><strong>{souci.titre}.</strong> {souci.aide}</p></div>}
+          {contenu}
+        </div>
+      </main>
+      {film && <Film nom="connexion" titre="La connexion en vidéo" fermer={() => setFilm(false)} />}
+    </div>
   );
 }

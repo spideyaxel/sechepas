@@ -4,10 +4,12 @@ import { generateMockGrades, generateMockHomeworks, generateMockPeriods, generat
 import { type Course, CourseStatus, CourseType } from "../services/shared/timetable";
 import { grouper, urgence } from "../src/logique/devoirs";
 import { chercherCommunes, chercherEtablissements, creerCode, depuisAdresse, filtrer, pageAvecQr } from "../src/logique/etablissements";
+import { tracer } from "../src/logique/courbe";
+import { composer } from "../src/logique/etirement";
 import { bornes, placer } from "../src/logique/grille";
-import { journeeAMontrer, phraseDuMoment } from "../src/logique/journee";
+import { bilanDuJour, journeeAMontrer, phraseDuMoment } from "../src/logique/journee";
 import { dernieresNotes, periodeAMontrer, simuler } from "../src/logique/notes";
-import { ajouterJours, cleJour, depuisCle, duree, joursEntre, jourRelatif, lundiDe } from "../utils/dates";
+import { ajouterJours, cleJour, depuisCle, dire as direDate, duree, joursEntre, jourRelatif, lundiDe } from "../utils/dates";
 import { formatHTML } from "../utils/format/html";
 import { getOverallAverage, getSubjectAverage } from "../utils/grades/algorithms/subject";
 import { getAveragesOverTime } from "../utils/grades/algorithms/time";
@@ -33,6 +35,7 @@ describe("dates", () => {
   });
   it("parle comme on parle", () => {
     expect([jourRelatif(a(0, 8), a(0, 7)), jourRelatif(a(1, 8), a(0, 7)), jourRelatif(a(3, 8), a(0, 7))]).toEqual(["aujourd’hui", "demain", "jeudi"]);
+    expect([direDate(new Date(2027, 0, 1), "long"), direDate(new Date(2027, 0, 21), "jourMois")]).toEqual(["vendredi 1er janvier", "21 janvier"]);
     expect([duree(30_000), duree(12 * 60_000), duree(65 * 60_000), duree(120 * 60_000)].map(propre)).toEqual(["1 min", "12 min", "1 h 05", "2 h"]);
   });
 });
@@ -42,7 +45,7 @@ describe("phrase de l'accueil", () => {
   const svt = cours("SVT", a(0, 8), a(0, 9), { status: CourseStatus.CANCELED });
   const dire = (liste: Course[], quand: Date) => {
     const phrase = phraseDuMoment(liste, quand);
-    return [propre(phrase.debut), phrase.salle, phrase.precision && propre(phrase.precision)];
+    return [propre(phrase.lignes.join(" ")), phrase.salle, phrase.precision && propre(phrase.precision)];
   };
   it("annonce le prochain cours", () => {
     expect(dire([maths], a(0, 8, 48))).toEqual(["Maths dans 12 min", "B 204", "Avec M. Dubois, jusqu’à 10 h."]);
@@ -62,6 +65,46 @@ describe("phrase de l'accueil", () => {
     const demain = cours("Anglais", a(1, 8), a(1, 9));
     expect(journeeAMontrer([maths, demain], a(0, 12))?.cours).toEqual([demain]);
     expect(journeeAMontrer([maths], a(0, 12))).toBeNull();
+  });
+  it("mesure ce qu'il reste de la journée, sans compter deux fois ni les cours annulés", () => {
+    const option = cours("LATIN", a(0, 9, 30), a(0, 11));
+    const H = 3_600_000;
+    expect(bilanDuJour([svt, maths, option], LUNDI, a(0, 9, 30))).toEqual({ total: 2 * H, reste: 1.5 * H, debut: a(0, 9), fin: a(0, 11) });
+    expect(bilanDuJour([svt, maths], LUNDI, a(0, 7)).reste).toBe(H);
+    expect(bilanDuJour([maths], LUNDI, a(0, 12))).toMatchObject({ total: H, reste: 0 });
+    expect(bilanDuJour([maths], a(1, 0), a(0, 12))).toEqual({ total: 0, reste: 0 });
+  });
+});
+
+describe("courbe", () => {
+  it("passe par tous les points sans dépasser", () => {
+    const trace = tracer([[0, 10], [10, 0], [20, 0], [30, 8]]);
+    expect(trace.startsWith("M0 10C")).toBe(true);
+    const nombres = trace.match(/-?[\d.]+/g)!.map(Number);
+    const ys = nombres.filter((_, i) => i % 2 === 1);
+    expect([Math.min(...ys), Math.max(...ys)]).toEqual([0, 10]);
+    expect(trace.match(/C/g)).toHaveLength(3);
+    expect(tracer([])).toBe("");
+  });
+});
+
+describe("titre élastique", () => {
+  // Une fausse police : 10 px par lettre en étroit, 20 en normal, 30 en large, pour 100 px de haut.
+  const mesure = (texte: string): [number, number, number] => [10 * texte.length, 20 * texte.length, 30 * texte.length];
+  const largeur = (texte: string, { taille, etirement }: { taille: number; etirement: number }) => texte.length * taille / 100 * (etirement / 5);
+  it("étire chaque ligne jusqu'au bord, à la même hauteur", () => {
+    const lignes = ["Maths", "dans 12 min"];
+    const [courte, longue] = composer(lignes, 300, 1000, mesure);
+    expect(largeur(lignes[1], longue)).toBeCloseTo(300, 3);
+    expect(largeur(lignes[0], courte)).toBeLessThanOrEqual(300.01);
+    expect(longue.etirement).toBeCloseTo(64, 3);
+    expect(courte.etirement).toBeGreaterThan(longue.etirement);
+  });
+  it("ne dépasse ni la hauteur demandée ni la largeur", () => {
+    const [seule] = composer(["SVT"], 300, 80, mesure);
+    expect(seule.etirement).toBe(150);
+    expect(seule.taille).toBeLessThanOrEqual(80 * 1.45);
+    expect(largeur("SVT", seule)).toBeLessThanOrEqual(300);
   });
 });
 

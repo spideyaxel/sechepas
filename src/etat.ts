@@ -14,6 +14,7 @@ import { getCurrentPeriod } from "@/utils/grades/helper/period";
 import { GetIdentityFromPronoteUsername } from "@/utils/pronote/name";
 import type { CodeQr } from "@/utils/pronote/qrcode";
 
+import { calme, oublierApparence } from "./apparence";
 import { expliquer, INATTENDU, type Souci } from "./erreurs";
 import { ecrire, lire, toutEffacer } from "./stockage";
 
@@ -38,13 +39,13 @@ export interface Donnees {
 
 const VIDE: Donnees = { semaines: {}, devoirs: [], periodes: [], notes: {}, maj: null, enAttente: {} };
 
-export type Theme = "auto" | "clair" | "sombre";
-
 interface Etat {
   pret: boolean;
   profil: Profil | null;
   donnees: Donnees;
   perso: Homework[];
+  /** Devoirs tout juste cochés : ils restent à l'écran le temps de leur sortie. */
+  sortants: string[];
   synchro: boolean;
   souci: Souci | null;
   /** Semaines en cours de chargement, par lundi. */
@@ -54,7 +55,7 @@ interface Etat {
 }
 
 export const useEtat = create<Etat>(() => ({
-  pret: false, profil: null, donnees: VIDE, perso: [], synchro: false, souci: null,
+  pret: false, profil: null, donnees: VIDE, perso: [], sortants: [], synchro: false, souci: null,
   semainesEnCours: [], message: null, pinDemande: null,
 }));
 const { getState: etat, setState: changer } = useEtat;
@@ -116,7 +117,7 @@ export async function demarrer() {
     changer({ profil: profil ?? null, donnees: { ...VIDE, ...donnees }, perso: perso ?? [] });
   } catch {
     // Navigation privée stricte : l'appli marche, mais ne retiendra rien.
-    dire("Ton navigateur bloque le stockage : rien ne sera retenu.");
+    dire("Ton navigateur bloque le stockage : rien ne sera retenu.");
   }
   changer({ pret: true });
   if (etat().profil) void synchroniser();
@@ -152,7 +153,7 @@ export async function connecter(qr: CodeQr, pin: string): Promise<Souci | null> 
     const souci = expliquer(erreur);
     // Un mauvais PIN déchiffre n'importe quoi : PRONOTE répond alors un peu au hasard.
     return souci.reconnexion || souci === INATTENDU
-      ? { titre: "Code ou QR code refusé", aide: "Vérifie les 4 chiffres. Si c’est les bons, refais un QR code : il ne sert qu’une fois et expire vite." }
+      ? { titre: "Code ou QR code refusé", aide: "Vérifie les 4 chiffres. Si c’est les bons, refais un QR code : il ne sert qu’une fois et expire vite." }
       : souci;
   }
 }
@@ -273,7 +274,16 @@ export async function chargerNotes(periode: Period) {
   }
 }
 
+const SORTIE_MS = 1150;
+
+export function faireSortir(id: string) {
+  if (calme()) return;
+  changer({ sortants: [...etat().sortants, id] });
+  setTimeout(() => changer({ sortants: etat().sortants.filter(autre => autre !== id) }), SORTIE_MS);
+}
+
 export async function cocherDevoir(devoir: Homework, fait: boolean) {
+  if (fait) faireSortir(devoir.id);
   const cocher = (liste: Homework[]) => liste.map(autre => (autre.id === devoir.id ? { ...autre, isDone: fait } : autre));
   if (devoir.custom) {
     changerPerso(cocher(etat().perso));
@@ -311,8 +321,8 @@ function oublierTout() {
   client = null;
   enCours = null;
   etat().pinDemande?.annuler();
-  changer({ profil: null, donnees: VIDE, perso: [], souci: null, synchro: false, semainesEnCours: [], message: null });
-  document.documentElement.removeAttribute("data-theme");
+  changer({ profil: null, donnees: VIDE, perso: [], sortants: [], souci: null, synchro: false, semainesEnCours: [], message: null });
+  oublierApparence();
 }
 
 /** Efface tout de l'appareil : identifiants, notes, devoirs perso, réglages. Dans tous les onglets. */
@@ -320,21 +330,4 @@ export async function deconnecter() {
   oublierTout();
   onglets?.postMessage("deconnexion");
   await toutEffacer();
-}
-
-// ------------------------------------------------------------------- Thème
-
-export function lireTheme(): Theme {
-  const theme = localStorage.getItem("theme");
-  return theme === "clair" || theme === "sombre" ? theme : "auto";
-}
-
-export function changerTheme(theme: Theme) {
-  if (theme === "auto") {
-    localStorage.removeItem("theme");
-    document.documentElement.removeAttribute("data-theme");
-  } else {
-    localStorage.setItem("theme", theme);
-    document.documentElement.dataset.theme = theme;
-  }
 }

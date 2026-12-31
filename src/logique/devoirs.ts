@@ -21,8 +21,9 @@ export function urgence(devoir: Homework, maintenant: Date): Urgence {
 export const parUrgence = (a: Homework, b: Homework) =>
   a.dueDate.getTime() - b.dueDate.getTime() || Number(b.evaluation) - Number(a.evaluation);
 
-export function grouper(devoirs: Homework[], maintenant: Date): { urgence: Urgence; devoirs: Homework[] }[] {
-  const aFaire = devoirs.filter(devoir => !devoir.isDone).sort(parUrgence);
+/** `gardes` : ceux qu'on vient de cocher, montrés encore un instant à leur place. */
+export function grouper(devoirs: Homework[], maintenant: Date, gardes: string[] = []): { urgence: Urgence; devoirs: Homework[] }[] {
+  const aFaire = devoirs.filter(devoir => !devoir.isDone || gardes.includes(devoir.id)).sort(parUrgence);
   return (Object.keys(TITRES) as Urgence[])
     .map(niveau => ({ urgence: niveau, devoirs: aFaire.filter(devoir => urgence(devoir, maintenant) === niveau) }))
     .filter(groupe => groupe.devoirs.length > 0);

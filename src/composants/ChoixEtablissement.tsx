@@ -76,7 +76,7 @@ export function ChoixEtablissement({ choisir }: { choisir: (etablissement: Etabl
         )}
         {trouves && (trouves.length > VISIBLES
           ? <p className="aide">Il y en a {trouves.length - VISIBLES} autres. Tape son nom pour le trouver.</p>
-          : <p className="aide">Il n’est pas là ? Reviens en arrière et colle l’adresse de son PRONOTE à la place de la ville.</p>)}
+          : <p className="aide">Il n’est pas là ? Reviens en arrière et colle l’adresse de son PRONOTE à la place de la ville.</p>)}
       </div>
     );
   }

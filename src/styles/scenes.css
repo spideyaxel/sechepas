@@ -1,0 +1,51 @@
+/* Les gestes animés de la connexion. */
+.scene-dessin { position: relative; }
+.scene-dessin svg { width: 100%; height: auto; overflow: hidden; border-radius: 1.6rem 1.6rem 1.6rem .5rem; }
+.scene-dessin > button { position: absolute; right: .5rem; bottom: .5rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50% 50% 50% 14%; color: #fff; }
+.scene-dessin > button svg { position: relative; width: 1.1rem; overflow: visible; border-radius: 0; }
+.scene-dessin > button::before { content: ""; position: absolute; inset: .4rem; border-radius: inherit; background: rgb(17 26 74 / 62%); }
+
+.sc-page { fill: #fff; }
+.sc-scene { fill: #2a3cff; }
+.sc-barre { fill: #e3e6f7; }
+.sc-champ { fill: #fff; }
+.sc-adresse { fill: #555e8c; font: 600 13px "Onest", sans-serif; }
+.sc-menu { fill: none; stroke: #111a4a; stroke-width: 2.4; stroke-linecap: round; }
+.sc-menu.points { stroke-width: 5; }
+.sc-bandeau { fill: #e9f1ee; }
+.sc-nom { fill: #111a4a; font: 700 14.5px "Onest", sans-serif; }
+.sc-cible { fill: #ffe53b; }
+.sc-petit-qr { fill: none; stroke: #006b58; stroke-width: 2.3; }
+.sc-gris { fill: none; stroke: #7d86b0; stroke-width: 2.4; stroke-linecap: round; }
+.sc-ligne { fill: #e3e6f7; }
+.sc-titre { fill: #111a4a; font: 750 16px "Onest", sans-serif; }
+.sc-titre.petit { font-size: 14.5px; }
+.sc-saisie { fill: #fff; stroke: #c9cfee; stroke-width: 2; }
+.sc-valeur { fill: #111a4a; font: 600 15px "Onest", sans-serif; }
+.sc-chiffre { fill: #111a4a; font: 900 23px "Anybody", sans-serif; }
+.sc-bouton { fill: #2a3cff; }
+.sc-bouton.vert { fill: #00705c; }
+.sc-bouton.jaune { fill: #ffe021; }
+.sc-sur-bouton { fill: #fff; font: 700 14.5px "Onest", sans-serif; }
+.sc-sur-bouton.gros { font: 900 22px "Anybody", sans-serif; }
+.sc-boite { fill: #fff; filter: drop-shadow(0 8px 16px rgb(17 26 74 / 32%)); }
+.sc-surligne { fill: #ffe53b; }
+.sc-choix { fill: #111a4a; font: 700 14.5px "Onest", sans-serif; }
+.sc-pop { transform-box: fill-box; }
+.sc-pop.bas { transform-origin: 8% 100%; }
+.sc-pop.haut { transform-origin: 92% 0; }
+.sc-vert { fill: #00705c; }
+.sc-alerte { fill: #d92b45; }
+.sc-ok { fill: #2a3cff; }
+.sc-coche { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.sc-coche.verte { stroke: #2a3cff; stroke-width: 5; }
+.sc-tuile { fill: #e3e6f7; }
+.sc-tuile.claire { fill: #b9dcd3; }
+.sc-seche { fill: #111a4a; }
+.sc-coque { fill: #0b1136; }
+.sc-touche { fill: #0b1136; }
+.sc-fleche { fill: none; stroke: #ffe53b; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.sc-vignette { fill: #fff; stroke: #ffe53b; stroke-width: 3; }
+.sc-photo { fill: #6d7bff; }
+.sc-doigt { fill: rgb(17 26 74 / 82%); stroke: #fff; stroke-width: 3; }
+.sc-onde { fill: none; stroke: #ffc400; stroke-width: 4; }

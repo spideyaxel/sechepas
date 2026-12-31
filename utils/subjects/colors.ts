@@ -12,11 +12,12 @@ function hashString(value: string): number {
   return Math.abs(hash);
 }
 
-// Des couleurs de feutres. Le bleu et le jaune de Sèchepas restent réservés à
-// l'interface : une matière ne doit pas ressembler à un bouton.
+// Des couleurs de feutres, assez foncées pour porter du texte blanc. Le bleu et
+// le jaune de Sèchepas restent réservés à l'interface : une matière ne doit pas
+// ressembler à un bouton.
 const FEUTRES = {
-  rouge: "#DC3B4B", orange: "#D9620F", ocre: "#A8741A", vert: "#3F9142", menthe: "#0B9384",
-  azur: "#1B87C9", violet: "#7D55E0", magenta: "#C23A93", brun: "#8A5A3A", ardoise: "#5D6C8F",
+  rouge: "#D02440", orange: "#BA4A06", ocre: "#8A5F00", vert: "#1C7A35", menthe: "#00786D",
+  azur: "#0A6EB0", violet: "#6E44DE", magenta: "#B42887", brun: "#80503A", ardoise: "#526189",
 };
 
 // Les matières les plus courantes ont une couleur fixe, pour ne jamais se confondre.

@@ -1,5 +1,5 @@
-import "@fontsource-variable/outfit";
-import "./styles.css";
+import "./styles/base.css";
+import "./styles/appli.css";
 
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";

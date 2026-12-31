@@ -1,0 +1,319 @@
+import { memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+
+import { calme } from "../apparence";
+import { Icone } from "../icones";
+
+/*
+ * Les gestes de la connexion, redessinés et animés. Rien n'est copié de PRONOTE
+ * ni du navigateur : juste de quoi reconnaître l'endroit. À l'arrêt, chaque
+ * dessin montre l'essentiel ; l'animation raconte comment on y arrive.
+ */
+
+type Etape = [seconde: number, style: Keyframe];
+const DUREE = 7;
+
+/** Anime un morceau du dessin, en boucle. Entre deux étapes, le mouvement est doux. */
+const a = (...etapes: Etape[]) => (element: SVGElement | null) => {
+  if (!element || calme()) return;
+  const images = etapes.map(([seconde, style]) => ({ easing: "cubic-bezier(.4, 0, .15, 1)", ...style, offset: Math.min(1, seconde / DUREE) }));
+  if (images[0].offset > 0) images.unshift({ ...images[0], offset: 0 });
+  if (images.at(-1)!.offset < 1) images.push({ ...images.at(-1)!, offset: 1 });
+  // On grossit depuis son centre, sauf les menus, qui sortent de leur bouton.
+  if (!element.classList.contains("sc-pop") && etapes.some(([, { transform }]) => /scale/.test(String(transform)))) {
+    Object.assign(element.style, { transformBox: "fill-box", transformOrigin: "center" });
+  }
+  const animation = element.animate(images, { duration: DUREE * 1000, iterations: Infinity });
+  return () => animation.cancel();
+};
+const visible = (de: number, jusqua = DUREE - .25, fondu = .22) => a([Math.max(0, de - .01), { opacity: 0 }], [de + fondu, { opacity: 1 }], [jusqua, { opacity: 1 }], [Math.min(DUREE, jusqua + fondu), { opacity: 0 }]);
+const surgir = (de: number, jusqua = DUREE - .25) => a(
+  [de, { opacity: 0, transform: "scale(.4)", easing: "cubic-bezier(.2, 1.6, .4, 1)" }], [de + .42, { opacity: 1, transform: "none" }],
+  [jusqua, { opacity: 1, transform: "none" }], [Math.min(DUREE, jusqua + .2), { opacity: 0, transform: "scale(.9)" }]
+);
+const va = (x: number, y: number) => ({ transform: `translate(${x}px, ${y}px)` });
+
+/** Le doigt : il se déplace, puis appuie à chaque arrêt marqué. */
+function Doigt({ trajet }: { trajet: [seconde: number, x: number, y: number, appui?: boolean][] }) {
+  const etapes: Etape[] = [];
+  const appuis: Etape[] = [[0, { transform: "scale(1)" }]];
+  const ondes: Etape[] = [[0, { opacity: 0, transform: "scale(.4)" }]];
+  for (const [seconde, x, y, appui] of trajet) {
+    etapes.push([seconde, va(x, y)]);
+    if (!appui) continue;
+    etapes.push([seconde + .45, va(x, y)]);
+    appuis.push([seconde, { transform: "scale(1)" }], [seconde + .12, { transform: "scale(.72)" }], [seconde + .34, { transform: "scale(1)" }]);
+    ondes.push([seconde + .1, { opacity: 0, transform: "scale(.4)" }], [seconde + .13, { opacity: .9, transform: "scale(.5)", easing: "ease-out" }], [seconde + .62, { opacity: 0, transform: "scale(2)" }]);
+  }
+  const [, x, y] = trajet.findLast(([, , , appui]) => appui) ?? trajet[0];
+  return (
+    <g ref={a(...etapes)} style={va(x, y)}>
+      <circle ref={a(...ondes)} className="sc-onde" r={17} />
+      <circle ref={a(...appuis)} className="sc-doigt" r={13} />
+    </g>
+  );
+}
+
+// Un faux QR code : trois coins et du bruit, toujours le même.
+const MODULES = (() => {
+  let graine = 7;
+  let chemin = "";
+  const coin = (x: number, y: number) => (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13);
+  for (let y = 0; y < 21; y++) {
+    for (let x = 0; x < 21; x++) {
+      graine = (graine * 1103515245 + 12345) % 2147483648;
+      if (!coin(x, y) && graine / 2147483648 > .5) chemin += `M${x} ${y}h1v1h-1z`;
+    }
+  }
+  for (const [x, y] of [[0, 0], [14, 0], [0, 14]]) chemin += `M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5zM${x + 2} ${y + 2}h3v3h-3z`;
+  return chemin;
+})();
+const Qr = ({ x, y, cote }: { x: number; y: number; cote: number }) => (
+  <g transform={`translate(${x} ${y}) scale(${cote / 25})`}><rect width={25} height={25} rx={2.4} fill="#fff" /><path transform="translate(2 2)" d={MODULES} fill="#111a4a" fillRule="evenodd" /></g>
+);
+const PetitQr = ({ x, y, taille = 22 }: { x: number; y: number; taille?: number }) => (
+  <path transform={`translate(${x} ${y}) scale(${taille / 24})`} className="sc-petit-qr" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM13 14h3v3M20 13v4M13 20h3M19 20h1" />
+);
+const Lignes = ({ x, y, largeurs, ecart = 15 }: { x: number; y: number; largeurs: number[]; ecart?: number }) => (
+  <>{largeurs.map((largeur, i) => <rect key={i} className="sc-ligne" x={x} y={y + i * ecart} width={largeur} height={7} rx={3.5} />)}</>
+);
+
+/** La page d'un navigateur de téléphone. Sur iPhone la barre est en bas, sur Android en haut. */
+function Fenetre({ children, adresse, apple }: { children: ReactNode; adresse: string; apple: boolean }) {
+  return (
+    <>
+      <rect className="sc-page" width={320} height={230} rx={22} />
+      <g transform={apple ? undefined : "translate(0 40)"}>{children}</g>
+      <g transform={`translate(0 ${apple ? 188 : 0})`}>
+        <path className="sc-barre" d={apple ? "M0 0h320v20a22 22 0 0 1-22 22H22A22 22 0 0 1 0 20Z" : "M22 0h276a22 22 0 0 1 22 22v18H0V22A22 22 0 0 1 22 0Z"} />
+        <rect className="sc-champ" x={14} y={apple ? 7 : 6} width={apple ? 292 : 258} height={28} rx={14} />
+        <text className="sc-adresse" x={apple ? 160 : 34} y={apple ? 25.5 : 24.5} textAnchor={apple ? "middle" : "start"}>{adresse}</text>
+        {apple
+          ? <path className="sc-menu" d="M25 14.5h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H25a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2ZM23 27.5h18" />
+          : <path className="sc-menu points" d="M296 12v.01M296 20v.01M296 28v.01" />}
+      </g>
+    </>
+  );
+}
+
+/** Le haut de la version ordinateur de PRONOTE, celle qui a le QR code. */
+const BarreEleve = () => (
+  <>
+    <path className="sc-bandeau" d="M22 0h276a22 22 0 0 1 22 22v22H0V22A22 22 0 0 1 22 0Z" />
+    <text className="sc-nom" x={18} y={29}>Espace Élèves - TOI (3A)</text>
+    <circle className="sc-cible" cx={232} cy={24} r={17} />
+    <PetitQr x={220} y={12} taille={24} />
+    <path className="sc-gris" d="M285 17a9 9 0 1 0 10 0M290 13v9" />
+  </>
+);
+
+interface Reglages { code: string; apple: boolean }
+
+/** Se connecter sur le vrai site, comme d'habitude. */
+const SceneConnexion = ({ apple }: Reglages) => (
+  <Fenetre adresse="ton ENT" apple={apple}>
+    <text className="sc-titre" x={160} y={42} textAnchor="middle">Ton ENT, comme d’habitude</text>
+    <rect className="sc-saisie" x={60} y={58} width={200} height={30} rx={10} />
+    <text className="sc-valeur" x={74} y={78} ref={visible(1)}>toi</text>
+    <rect className="sc-saisie" x={60} y={96} width={200} height={30} rx={10} />
+    <text className="sc-valeur" x={74} y={117} ref={visible(2.1)}>••••••••</text>
+    <g ref={a([3.3, { transform: "none" }], [3.42, { transform: "scale(.95)" }], [3.7, { transform: "none" }])}>
+      <rect className="sc-bouton" x={60} y={136} width={200} height={32} rx={12} />
+      <text className="sc-sur-bouton" x={160} y={157} textAnchor="middle">Me connecter</text>
+    </g>
+    <g ref={surgir(4.3)}>
+      <circle cx={160} cy={96} r={40} className="sc-ok" />
+      <path d="M142 97l13 13 24-27" className="sc-coche" />
+    </g>
+    <Doigt trajet={[[0, 270, 190], [.8, 110, 73, true], [1.9, 120, 111, true], [3.2, 190, 152, true], [4.6, 280, 180]]} />
+  </Fenetre>
+);
+
+/** Toucher le petit QR code, mettre le code, obtenir le grand. */
+const SceneQr = ({ code, apple }: Reglages) => (
+  <Fenetre adresse="PRONOTE" apple={apple}>
+    <BarreEleve />
+    <Lignes x={18} y={62} largeurs={[120, 86, 140, 104]} ecart={20} />
+    <g ref={surgir(1.5, 4.9)}>
+      <rect className="sc-boite" x={56} y={52} width={208} height={128} rx={16} />
+      <text className="sc-titre petit" x={160} y={75} textAnchor="middle">Mets ton code</text>
+      {[...code].map((chiffre, i) => (
+        <g key={i} transform={`translate(${80 + i * 42} 86)`}>
+          <rect className="sc-saisie" width={34} height={38} rx={9} />
+          <text className="sc-chiffre" x={17} y={28} textAnchor="middle" ref={visible(2.1 + i * .28)}>{chiffre}</text>
+        </g>
+      ))}
+      <g ref={a([3.9, { transform: "none" }], [4.02, { transform: "scale(.95)" }], [4.3, { transform: "none" }])}>
+        <rect className="sc-bouton vert" x={76} y={136} width={168} height={30} rx={10} />
+        <text className="sc-sur-bouton" x={160} y={156} textAnchor="middle">Générer le QR Code</text>
+      </g>
+    </g>
+    <g ref={surgir(4.9)}><Qr x={98} y={50} cote={124} /></g>
+    <Doigt trajet={[[0, 280, 170], [.9, 232, 25, true], [2, 200, 150], [3.8, 176, 152, true], [5.2, 290, 170]]} />
+  </Fenetre>
+);
+
+/** Les deux boutons du téléphone, l'éclair, et l'image qui se range dans le coin. */
+const SceneCapture = ({ apple }: Reglages) => {
+  const boutons = apple
+    ? [{ x: 88, y: 62, h: 24, cote: -1 }, { x: 229, y: 74, h: 38, cote: 1 }]
+    : [{ x: 229, y: 56, h: 32, cote: 1 }, { x: 229, y: 96, h: 24, cote: 1 }];
+  return (
+    <>
+      <rect className="sc-scene" width={320} height={230} rx={22} />
+      {boutons.map(({ x, y, h, cote }, i) => (
+        <g key={i}>
+          <rect className="sc-touche" x={x} y={y} width={5} height={h} rx={2.5} ref={a([1.2, va(0, 0)], [1.38, va(-cote * 4, 0)], [1.8, va(0, 0)])} />
+          <g transform={`translate(${cote > 0 ? x + 40 : x - 36} ${y + h / 2})`}>
+            <g ref={a([.3, va(cote * 12, 0)], [1.2, va(0, 0)], [1.38, va(-cote * 7, 0)], [1.8, va(cote * 4, 0)], [2.6, va(cote * 12, 0)])}>
+              <path className="sc-fleche" d={cote > 0 ? "M22 0H-14M-4-10-14 0-4 10" : "M-22 0H14M4-10 14 0 4 10"} />
+            </g>
+          </g>
+        </g>
+      ))}
+      <rect className="sc-coque" x={92} y={18} width={138} height={240} rx={24} />
+      <clipPath id="sc-ecran"><rect x={99} y={25} width={124} height={226} rx={18} /></clipPath>
+      <g clipPath="url(#sc-ecran)">
+        <rect className="sc-page" x={99} y={25} width={124} height={226} />
+        <Qr x={113} y={58} cote={96} />
+        <Lignes x={121} y={172} largeurs={[80, 56]} ecart={14} />
+        <rect x={99} y={25} width={124} height={226} fill="#fff" opacity={0} ref={a([1.45, { opacity: 0 }], [1.56, { opacity: 1 }], [2.05, { opacity: 0 }])} />
+      </g>
+      <g ref={a([1.9, { opacity: 0, transform: "scale(1.9)" }], [2.05, { opacity: 1, transform: "scale(1.9)" }], [2.9, { opacity: 1, transform: "none" }], [6.6, { opacity: 1, transform: "none" }], [6.9, { opacity: 0, transform: "none" }])}>
+        <rect className="sc-vignette" x={102} y={150} width={48} height={66} rx={8} />
+        <Qr x={107} y={160} cote={38} />
+      </g>
+    </>
+  );
+};
+
+/** La version téléphone de PRONOTE : tout est vert, pas de QR code. On demande la version ordinateur. */
+const SceneVerte = ({ apple }: Reglages) => (
+  <Fenetre adresse="PRONOTE" apple={apple}>
+    <g ref={a([0, { opacity: 1 }], [4.7, { opacity: 1 }], [5, { opacity: 0 }], [6.8, { opacity: 0 }], [7, { opacity: 1 }])}>
+      <path className="sc-vert" d="M22 0h276a22 22 0 0 1 22 22v40H0V22A22 22 0 0 1 22 0Z" />
+      <text className="sc-sur-bouton" x={160} y={38} textAnchor="middle">PRONOTE</text>
+      <Lignes x={24} y={82} largeurs={[190, 240, 150, 210, 120]} ecart={20} />
+    </g>
+    <g ref={visible(4.9, 6.75)} opacity={0}>
+      <BarreEleve />
+      <Lignes x={18} y={62} largeurs={[120, 86, 140, 104, 90]} ecart={20} />
+    </g>
+    <Menu choix="Version pour ordinateur" apple={apple} />
+  </Fenetre>
+);
+
+/** Le menu du navigateur s'ouvre, et le doigt choisit la bonne ligne. */
+function Menu({ choix, apple }: { choix: string; apple: boolean }) {
+  const y = apple ? 62 : 6;
+  return (
+    <>
+      <g ref={a([1.7, { opacity: 0, transform: "scale(.5)" }], [2.05, { opacity: 1, transform: "none" }], [4.3, { opacity: 1, transform: "none" }], [4.55, { opacity: 0, transform: "scale(.7)" }])}
+        className={apple ? "sc-pop bas" : "sc-pop haut"}>
+        <rect className="sc-boite" x={apple ? 14 : 96} y={y} width={210} height={118} rx={16} />
+        <Lignes x={apple ? 30 : 112} y={y + 18} largeurs={[96, 128]} ecart={22} />
+        <rect className="sc-surligne" x={apple ? 22 : 104} y={y + 62} width={194} height={40} rx={12} />
+        <text className="sc-choix" x={apple ? 34 : 116} y={y + 87}>{choix}</text>
+      </g>
+      <Doigt trajet={apple
+        ? [[0, 270, 150], [1.2, 32, 208, true], [3.5, 150, 144, true], [5.2, 280, 120]]
+        : [[0, 200, 160], [1.2, 296, -20, true], [3.5, 200, 88, true], [5.2, 280, 150]]} />
+    </>
+  );
+}
+
+/** Le navigateur s'inquiète. On n'appuie surtout pas sur Continuer. */
+const SceneSecurise = ({ apple }: Reglages) => (
+  <Fenetre adresse="ton ENT" apple={apple}>
+    <g ref={a([0, { opacity: 1 }], [4.7, { opacity: 1 }], [5, { opacity: 0 }], [6.8, { opacity: 0 }], [7, { opacity: 1 }])}>
+      <circle className="sc-alerte" cx={160} cy={42} r={20} />
+      <path className="sc-coche" d="M160 32v12M160 51v.01" />
+      <text className="sc-titre" x={160} y={86} textAnchor="middle">{apple ? "Cette connexion n’est" : "Ce site est"}</text>
+      <text className="sc-titre" x={160} y={106} textAnchor="middle">{apple ? "pas sécurisée" : "inaccessible"}</text>
+      <Lignes x={90} y={122} largeurs={[140, 110]} ecart={16} />
+    </g>
+    <g ref={visible(4.9, 6.75)} opacity={0}>
+      <text className="sc-titre" x={160} y={42} textAnchor="middle">Ton ENT s’ouvre</text>
+      <rect className="sc-saisie" x={60} y={58} width={200} height={30} rx={10} />
+      <rect className="sc-saisie" x={60} y={96} width={200} height={30} rx={10} />
+      <rect className="sc-bouton" x={60} y={136} width={200} height={32} rx={12} />
+    </g>
+    {apple && <Menu choix="Afficher l’adresse IP" apple />}
+  </Fenetre>
+);
+
+/** L'accueil de l'ENT : on est connecté, il ne reste qu'à rouvrir PRONOTE depuis ici. */
+const SceneEnt = ({ apple }: Reglages) => (
+  <Fenetre adresse="ton ENT" apple={apple}>
+    <text className="sc-titre petit" x={20} y={32}>Bonjour, toi</text>
+    {Array.from({ length: 8 }, (_, i) => (
+      <rect key={i} className={i === 2 ? "sc-tuile claire" : "sc-tuile"} x={20 + (i % 4) * 72} y={46 + Math.floor(i / 4) * 66} width={58} height={52} rx={14} />
+    ))}
+    <g ref={a([1.6, va(0, 200)], [2.3, va(0, 0)], [6.5, va(0, 0)], [6.9, va(0, 200)])}>
+      <path className="sc-seche" d="M0 70a22 22 0 0 1 22-22h276a22 22 0 0 1 22 22v160H0Z" />
+      <text className="sc-sur-bouton gros" x={160} y={90} textAnchor="middle">Sèchepas</text>
+      <g ref={a([3.7, { transform: "none" }], [3.82, { transform: "scale(.95)" }], [4.1, { transform: "none" }])}>
+        <rect className="sc-bouton jaune" x={70} y={106} width={180} height={40} rx={16} />
+        <text className="sc-choix" x={160} y={131} textAnchor="middle">Ouvrir PRONOTE</text>
+      </g>
+    </g>
+    <Doigt trajet={[[0, 280, 180], [3.6, 190, 128, true], [5.5, 280, 176]]} />
+  </Fenetre>
+);
+
+/** Choisir la capture dans la galerie. */
+const SceneChoix = () => (
+  <>
+    <rect className="sc-scene" width={320} height={230} rx={22} />
+    <text className="sc-sur-bouton" x={160} y={34} textAnchor="middle">Tes photos</text>
+    {Array.from({ length: 8 }, (_, i) => (
+      <rect key={i} className="sc-photo" x={22 + (i % 4) * 71} y={50 + Math.floor(i / 4) * 86} width={62} height={76} rx={10} opacity={i === 0 ? 0 : 1 - i * .07} />
+    ))}
+    <g ref={a([1.5, { transform: "none" }], [1.62, { transform: "scale(.9)" }], [2.3, { transform: "translate(107px, 47px) scale(2.05)" }], [6.5, { transform: "translate(107px, 47px) scale(2.05)" }], [6.9, { transform: "none" }])}>
+      <rect className="sc-vignette" x={22} y={50} width={62} height={76} rx={10} />
+      <Qr x={31} y={64} cote={44} />
+      <path className="sc-coche verte" d="M44 86l7 7 13-14" ref={a([2.8, { opacity: 0 }], [3.05, { opacity: 1 }], [6.5, { opacity: 1 }], [6.7, { opacity: 0 }])} />
+    </g>
+    <Doigt trajet={[[0, 250, 190], [1.4, 54, 92, true], [3, 270, 190]]} />
+  </>
+);
+
+const SCENES = { connexion: SceneConnexion, qr: SceneQr, capture: SceneCapture, choix: SceneChoix, verte: SceneVerte, securise: SceneSecurise, ent: SceneEnt };
+export type NomScene = keyof typeof SCENES;
+
+const Dessin = memo(({ nom, legende, ...reglages }: Reglages & { nom: NomScene; legende: string }) => {
+  const Contenu = SCENES[nom];
+  return <svg viewBox="0 0 320 230" role="img" aria-label={legende}><Contenu {...reglages} /></svg>;
+});
+
+/** Un geste en boucle. On peut le mettre en pause. */
+export function Scene({ nom, legende, code = "4821", apple = true }: { nom: NomScene; legende: string } & Partial<Reglages>) {
+  const cadre = useRef<HTMLDivElement>(null);
+  const [pause, setPause] = useState(false);
+  const basculer = () => {
+    for (const animation of cadre.current!.getAnimations({ subtree: true })) {
+      if (pause) animation.play();
+      else animation.pause();
+    }
+    setPause(!pause);
+  };
+  return (
+    <div className="scene-dessin">
+      <div ref={cadre}><Dessin nom={nom} legende={legende} code={code} apple={apple} /></div>
+      {!calme() && (
+        <button type="button" onClick={basculer} aria-label={pause ? "Relancer l’animation" : "Mettre l’animation en pause"}><Icone nom={pause ? "lecture" : "pause"} taille={18} /></button>
+      )}
+    </div>
+  );
+}
+
+/** Le même dessin, arrêté sur sa première image : de quoi reconnaître ce qu'on a sous les yeux. */
+export function Vignette({ nom, apple }: { nom: NomScene; apple: boolean }) {
+  const cadre = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    for (const animation of cadre.current!.getAnimations({ subtree: true })) {
+      animation.pause();
+      animation.currentTime = 300;
+    }
+  }, []);
+  return <span ref={cadre} className="vignette" aria-hidden="true"><Dessin nom={nom} legende="" code="" apple={apple} /></span>;
+}

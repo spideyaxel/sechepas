@@ -19,7 +19,8 @@ mkdirSync("captures", { recursive: true });
 
 const navigateur = await puppeteer.launch({
   executablePath: process.env.CHROME ?? "/usr/bin/google-chrome",
-  args: ["--no-sandbox", "--lang=fr-FR"],
+  // La carte graphique est imitée par le processeur : l'encre se dessine aussi en intégration.
+  args: ["--no-sandbox", "--lang=fr-FR", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
 const soucis = [];
 const ANNUAIRE = [
@@ -32,7 +33,17 @@ async function ouvrir(options = {}) {
   const contexte = await navigateur.createBrowserContext();
   const page = await contexte.newPage();
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true, ...options.ecran });
-  if (options.sombre) await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+  // Sans animations sauf demande : les captures sont stables, et ce mode-là est testé partout.
+  await page.emulateMediaFeatures([
+    { name: "prefers-color-scheme", value: options.sombre ? "dark" : "light" },
+    { name: "prefers-reduced-motion", value: options.anime ? "no-preference" : "reduce" },
+  ]);
+  if (options.sansEncre) {
+    await page.evaluateOnNewDocument(() => {
+      const { getContext } = HTMLCanvasElement.prototype;
+      HTMLCanvasElement.prototype.getContext = function (type, ...reste) { return type === "webgl2" ? null : getContext.call(this, type, ...reste); };
+    });
+  }
   page.on("pageerror", erreur => soucis.push(`${etape} : ${erreur.message}`));
   page.on("console", message => { if (message.type() === "error" && !options.erreursPermises) soucis.push(`${etape} : ${message.text()}`); });
   return page;
@@ -40,6 +51,7 @@ async function ouvrir(options = {}) {
 const texte = page => page.evaluate(() => document.body.innerText);
 const cliquer = async (page, libelle) => {
   const cible = await page.waitForSelector(`::-p-text(${libelle})`, { visible: true });
+  await cible.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
   await cible.click();
 };
 const attendre = (page, attendu) => page.waitForFunction(t => document.body.innerText.includes(t), {}, attendu);
@@ -80,12 +92,46 @@ async function demo(nom, options) {
 
 // --- Tous les écrans, en trois tailles et deux thèmes
 await (await demo("telephone")).close();
+await (await demo("sans-encre", { sansEncre: true })).close();
 await (await demo("telephone-sombre", { sombre: true })).close();
 await (await demo("tablette", { ecran: { width: 820, height: 1180, deviceScaleFactor: 1 } })).close();
 await (await demo("ordinateur", { ecran: { width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false } })).close();
 await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false } })).close();
 {
   const page = await demo("petit", { ecran: { width: 320, height: 568 } });
+  await page.close();
+}
+
+// --- Avec toutes les animations : le rideau, la mascotte, un devoir coché, les démos de l'accueil
+{
+  etape = "animations";
+  const page = await ouvrir({ anime: true, ecran: { deviceScaleFactor: 1 } });
+  await page.goto(SITE, { waitUntil: "load" });
+  await attendre(page, "Essayer la démo");
+  await new Promise(resolve => setTimeout(resolve, 3500));
+  await page.screenshot({ path: "captures/anime-accueil-du-site.png" });
+  const phrase = await page.$eval(".ecran-demo h1", titre => titre.textContent);
+  await page.$eval('.glisse-heure input', champ => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(champ, "1010");
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.notEqual(await page.$eval(".ecran-demo h1", titre => titre.textContent), phrase, "l'heure doit changer la phrase");
+  for (let reste = 3; reste > 0; reste--) {
+    await page.waitForFunction(n => document.querySelectorAll(".quoi-rendre .devoir").length === n, {}, reste);
+    await page.$eval(".quoi-rendre input", case_ => case_.click());
+  }
+  await attendre(page, "Tout est fait");
+  await cliquer(page, "Essayer la démo");
+  await attendre(page, "Salut Alex");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".rideau")).visibility === "hidden");
+  await page.click(".flotteur button");
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  await page.screenshot({ path: "captures/anime-accueil.png" });
+  await page.click('nav a[href="/devoirs"]');
+  await attendre(page, "6 devoirs");
+  await page.$eval(".devoir input", case_ => case_.click());
+  await attendre(page, "5 devoirs");
+  await attendre(page, "2 devoirs faits");
   await page.close();
 }
 
@@ -170,15 +216,30 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await page.type('input[type="search"]', "jean moulin");
   await cliquer(page, "Collège Jean Moulin");
   await attendre(page, "Ouvrir PRONOTE");
-  await verifier(page, "connexion-etapes");
-  await page.screenshot({ path: "captures/connexion-etapes-entier.png", fullPage: true });
-  assert.equal(await page.$eval("ol a", a => a.href), "https://demo.index-education.net/pronote/eleve.html?fd=1");
-  await cliquer(page, "Je vois autre chose");
-  await verifier(page, "connexion-aide");
+  await verifier(page, "connexion-gestes");
+  await page.screenshot({ path: "captures/connexion-gestes-entier.png", fullPage: true });
+  assert.equal(await page.$eval(".appel a", a => a.href), "https://demo.index-education.net/pronote/eleve.html?fd=1");
   pronote.pin = await page.$eval(".code-pronote", code => code.textContent);
   assert.match(pronote.pin, /^[1-9]{4}$/);
+  // Une fois PRONOTE ouvert ailleurs, Sèchepas attend la capture.
+  await Promise.all([
+    page.browserContext().waitForTarget(cible => cible !== page.target() && cible.url().includes("eleve.html"), { timeout: 10_000 }),
+    page.click(".appel a"),
+  ]);
+  for (const autre of await page.browserContext().pages()) if (autre !== page) await autre.close();
+  await page.bringToFront();
+  await attendre(page, "Choisir ma capture");
   await page.reload({ waitUntil: "networkidle0" });
-  assert.equal(await page.$eval(".code-pronote", code => code.textContent), pronote.pin, "le code doit survivre à une fermeture");
+  await attendre(page, "Choisir ma capture");
+  assert.equal(await page.$eval(".rappel strong", code => code.textContent), pronote.pin, "le code doit survivre à une fermeture");
+  await verifier(page, "connexion-retour");
+  await cliquer(page, "je suis bloqué");
+  for (const [vu, aide] of [["mais pas de QR code", "version téléphone"], ["Pas sécurisée", "Copier le lien"], ["accueil de mon ENT", "Rouvrir PRONOTE"], ["j’ai un ordi", "Scanner avec la caméra"], ["Un petit QR code vert", "Parfait"]]) {
+    await cliquer(page, vu);
+    await attendre(page, aide);
+  }
+  await verifier(page, "connexion-aide");
+  await page.screenshot({ path: "captures/connexion-aide-entier.png", fullPage: true });
 
   const champ = await page.$('input[type="file"]');
   await champ.uploadFile("captures/autre-qr.png");

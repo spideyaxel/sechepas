@@ -1,39 +1,52 @@
-import { type FormEvent, lazy, Suspense, useEffect, useRef } from "react";
+import { type CSSProperties, type FormEvent, lazy, Suspense, useEffect, useRef } from "react";
 
 import { Dialogue } from "./composants/Dialogue";
-import { APropos } from "./ecrans/APropos";
+import { EncreDeLEntete } from "./composants/Entete";
 import { Aujourdhui } from "./ecrans/Aujourdhui";
-import { Bienvenue } from "./ecrans/Bienvenue";
 import { Cours } from "./ecrans/Cours";
 import { Devoirs } from "./ecrans/Devoirs";
 import { Notes } from "./ecrans/Notes";
 import { Reglages } from "./ecrans/Reglages";
+import { Rideau } from "./encre/Rideau";
 import { useEtat } from "./etat";
 import { Icone, type NomIcone } from "./icones";
 import { lien, useChemin } from "./routeur";
 
+const Vitrine = lazy(() => import("./ecrans/Vitrine"));
 const Connexion = lazy(() => import("./ecrans/Connexion"));
+const APropos = lazy(() => import("./ecrans/APropos"));
 
 const ONGLETS: { chemin: string; nom: string; icone: NomIcone; Ecran: () => React.JSX.Element }[] = [
   { chemin: "/", nom: "Accueil", icone: "accueil", Ecran: Aujourdhui },
   { chemin: "/cours", nom: "Cours", icone: "cours", Ecran: Cours },
   { chemin: "/devoirs", nom: "Devoirs", icone: "devoirs", Ecran: Devoirs },
   { chemin: "/notes", nom: "Notes", icone: "notes", Ecran: Notes },
+  { chemin: "/reglages", nom: "Réglages", icone: "reglages", Ecran: Reglages },
 ];
 
+/**
+ * Deux rangées d'onglets l'une sur l'autre : la vraie, et sa copie en jaune,
+ * découpée en forme de goutte. La goutte file d'un onglet à l'autre, un bord
+ * plus vite que l'autre, et les icônes changent de couleur pile à son passage.
+ */
 function Navigation({ chemin }: { chemin: string }) {
+  const place = Math.max(0, ONGLETS.findIndex(onglet => onglet.chemin === chemin));
+  const avant = useRef(place);
+  const sens = place >= avant.current ? "avance" : "recule";
+  useEffect(() => { avant.current = place; }, [place]);
+
+  const contenu = ONGLETS.map(onglet => <Icone key={onglet.chemin} nom={onglet.icone} />);
   return (
-    <nav aria-label="Principale">
-      <img className="logo clair" src="/icones/logo.svg" alt="" width={148} height={42} />
-      <img className="logo sombre" src="/icones/logo-sur-bleu.svg" alt="" width={148} height={42} />
-      {ONGLETS.map(onglet => (
-        <a key={onglet.chemin} {...lien(onglet.chemin)} aria-current={chemin === onglet.chemin ? "page" : undefined}>
-          <span className="pastille"><Icone nom={onglet.icone} /></span>{onglet.nom}
-        </a>
-      ))}
-      <a {...lien("/reglages")} className="grand-ecran" aria-current={chemin === "/reglages" ? "page" : undefined}>
-        <span className="pastille"><Icone nom="reglages" /></span>Réglages
-      </a>
+    <nav aria-label="Principale" className={sens} style={{ "--place": place } as CSSProperties}>
+      <a className="marque" {...lien("/")} aria-label="Sèchepas, accueil"><img src="/icones/logo-sur-bleu.svg" alt="" width={150} height={39} /></a>
+      <div className="onglets">
+        {ONGLETS.map((onglet, i) => (
+          <a key={onglet.chemin} {...lien(onglet.chemin)} aria-current={chemin === onglet.chemin ? "page" : undefined}>{contenu[i]}<span>{onglet.nom}</span></a>
+        ))}
+        <div className="goutte-onglet" aria-hidden="true">
+          {ONGLETS.map((onglet, i) => <span key={onglet.chemin} className="faux-onglet">{contenu[i]}<span>{onglet.nom}</span></span>)}
+        </div>
+      </div>
     </nav>
   );
 }
@@ -67,7 +80,7 @@ export function App() {
 
   const onglet = ONGLETS.find(autre => autre.chemin === chemin);
   const titre = chemin === "/connexion" ? "Connecter PRONOTE" : chemin === "/a-propos" ? "À propos"
-    : profil && chemin === "/reglages" ? "Réglages" : profil && onglet && chemin !== "/" ? onglet.nom : null;
+    : profil && onglet && chemin !== "/" ? onglet.nom : null;
 
   useEffect(() => {
     document.title = titre ? `${titre} – Sèchepas` : "Sèchepas";
@@ -76,19 +89,28 @@ export function App() {
     premier.current = false;
   }, [titre, chemin]);
 
+  // La barre du téléphone prend la couleur du haut de la page.
+  const surLEncre = pret && !profil && !titre;
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surLEncre ? "#2A3CFF" : "#0C1335");
+  }, [surLEncre]);
+
   if (!pret) return null;
 
   let contenu;
-  if (chemin === "/a-propos") contenu = <APropos />;
+  if (chemin === "/a-propos") contenu = <Suspense><APropos /></Suspense>;
   else if (chemin === "/connexion") contenu = <Suspense><Connexion /></Suspense>;
-  else if (!profil) contenu = <Bienvenue />;
+  else if (!profil) contenu = <Suspense><Vitrine /></Suspense>;
   else {
-    const Ecran = chemin === "/reglages" ? Reglages : onglet?.Ecran ?? Aujourdhui;
+    const Ecran = onglet?.Ecran ?? Aujourdhui;
     contenu = (
       <div className="cadre">
         <a className="evitement" href="#contenu">Aller au contenu</a>
         <Navigation chemin={chemin} />
-        <Ecran />
+        <div className="scene">
+          <EncreDeLEntete />
+          <Ecran />
+        </div>
       </div>
     );
   }
@@ -98,6 +120,7 @@ export function App() {
       {contenu}
       <PinDeSecurite />
       <p className={message ? "message visible" : "message"} role="status">{message}</p>
+      <Rideau />
     </>
   );
 }

@@ -56,7 +56,9 @@ export default defineConfig({
       registerType: "autoUpdate",
       injectRegister: false,
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,webp,woff2}"],
+        // Les vidéos se chargent à la demande, jamais d'avance.
+        globIgnores: ["videos/**"],
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
@@ -75,7 +77,7 @@ export default defineConfig({
         scope: "/",
         display: "standalone",
         background_color: "#2A3CFF",
-        theme_color: "#2A3CFF",
+        theme_color: "#0C1335",
         categories: ["education"],
         icons: [
           { src: "/icones/icone-192.png", sizes: "192x192", type: "image/png" },

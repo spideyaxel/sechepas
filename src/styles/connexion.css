@@ -1,0 +1,69 @@
+/* La connexion guidée. */
+.connexion { min-height: 100dvh; }
+.connexion .barre { justify-content: flex-start; }
+.connexion .avant { display: flex; align-items: center; gap: .3rem; margin-left: -.8rem; }
+.connexion .contenu { max-width: 46rem; margin-inline: auto; padding-bottom: calc(env(safe-area-inset-bottom) + 3rem); }
+.pile { display: grid; gap: 1.1rem; align-content: start; }
+.connexion .contenu > .bouton { justify-self: start; }
+.connexion .probleme { margin: 0; }
+
+.promesse { display: flex; align-items: flex-start; gap: .75rem; max-width: 46ch; color: var(--encre-douce); font-size: .95rem; }
+.promesse svg { color: var(--action); }
+
+.choisi { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.choix { display: grid; gap: .45rem; }
+.choix button { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 3.5rem; padding: .55rem .9rem .6rem 1.1rem; border-radius: var(--goutte-petite); background: var(--creux); line-height: 1.3; transition: transform .45s var(--ressort), background .2s, color .2s; }
+.choix button:hover { background: color-mix(in srgb, var(--action) 18%, var(--creux)); }
+.choix button:active { transform: scale(.96); background: var(--bleu); color: #fff; }
+.choix strong { font-weight: 700; }
+.choix small { opacity: .78; font-size: .875rem; white-space: nowrap; }
+
+.memo { text-align: center; justify-items: center; display: grid; gap: .8rem; }
+.code-pronote { display: flex; gap: .55rem; }
+.code-pronote span { display: grid; place-items: center; width: 3.7rem; height: 4.4rem; border-radius: 1.5rem 1.5rem 1.5rem .45rem; background: radial-gradient(120% 90% at 30% 0, #fff59a, #ffe021 50%, #ffc400); color: var(--nuit); font-size: 2.5rem; line-height: 1; box-shadow: inset 0 2px 0 rgb(255 255 255 / 70%), 0 12px 18px -12px rgb(160 110 0 / 80%); }
+
+.gestes { display: grid; gap: 1.1rem; counter-reset: geste; }
+.gestes li { display: grid; gap: .55rem; padding: .7rem .7rem 1.25rem; counter-increment: geste; }
+.gestes h2 { display: flex; align-items: flex-start; gap: .7rem; margin-top: .5rem; padding-inline: .5rem; font-size: 1.3rem; }
+.gestes h2::before { content: counter(geste); flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; margin-top: -.3rem; border-radius: 50% 50% 50% 12%; background: var(--bleu); color: #fff; font-size: 1.15rem; }
+.gestes p { padding-inline: .5rem; }
+.gestes .scene-dessin > div, .solution .scene-dessin > div { border-radius: 1.6rem 1.6rem 1.6rem .5rem; background: var(--creux); }
+
+.appel { position: sticky; z-index: 5; bottom: calc(env(safe-area-inset-bottom) + .9rem); }
+.appel .bouton { min-height: 3.9rem; font-size: 1.12rem; }
+
+.blocage { display: grid; gap: 1rem; margin-top: .6rem; }
+.vues { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; }
+.vues button { display: grid; align-content: start; gap: .55rem; padding: .5rem .5rem .8rem; border-radius: var(--goutte); background: var(--carte); box-shadow: var(--ombre); font-weight: 700; font-size: .95rem; line-height: 1.25; text-align: center; transition: transform .5s var(--ressort), box-shadow .2s; }
+.vues button:last-child:nth-child(odd) { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; align-items: center; text-align: left; padding: .5rem 1rem .5rem .5rem; }
+.vues button:last-child .vignette.ordi { aspect-ratio: 2.4; }
+.vues button:active { transform: scale(.94); }
+.vues button[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--bleu); }
+:root[data-theme="sombre"] .vues button[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--jaune); }
+.vignette { display: block; overflow: hidden; border-radius: 1.2rem 1.2rem 1.2rem .35rem; background: var(--creux); }
+.vignette svg { width: 100%; height: auto; }
+.vignette.ordi { display: grid; place-items: center; aspect-ratio: 320 / 230; background: #2a3cff; color: #fff; }
+.vignette.ordi svg { width: 3.2rem; }
+.solution { padding: .8rem .8rem 1.3rem; }
+.solution > :not(.scene-dessin, .bouton, .viseur-camera) { padding-inline: .4rem; }
+.solution h3 { font-size: 1.35rem; }
+
+.rappel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem; padding-top: .4rem; }
+.rappel strong { font-size: 1.5rem; letter-spacing: .06em; }
+.attente { display: flex; align-items: center; gap: .8rem; font-weight: 600; }
+.attente .tourne { width: 1.6rem; height: 1.6rem; border-radius: 50% 50% 50% 0; background: var(--bleu); }
+
+.viseur-camera { overflow: hidden; aspect-ratio: 1; border-radius: 2rem 2rem 2rem .6rem; background: var(--nuit); box-shadow: 0 0 0 5px var(--jaune); }
+.viseur-camera video { width: 100%; height: 100%; object-fit: cover; }
+
+@media (min-width: 40rem) {
+  .gestes { grid-template-columns: repeat(3, 1fr); }
+  .gestes h2 { font-size: 1.1rem; }
+  .vues { grid-template-columns: repeat(5, 1fr); }
+  .vues button:last-child:nth-child(odd) { grid-column: auto; grid-template-columns: 1fr; align-items: start; text-align: center; padding: .5rem .5rem .8rem; }
+  .vues button:last-child .vignette.ordi { aspect-ratio: 320 / 230; }
+  .connexion .contenu { max-width: 60rem; }
+  .connexion .contenu > :not(.gestes, .blocage) { width: 100%; max-width: 38rem; }
+  .connexion .contenu > .bouton { width: auto; }
+  .solution { max-width: 38rem; }
+}

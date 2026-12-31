@@ -6,10 +6,11 @@ import { cleJour, depuisCle, jourRelatif } from "@/utils/dates";
 import { formatHTML } from "@/utils/format/html";
 import { getSubjectName } from "@/utils/subjects/name";
 
+import { eclabousser } from "../encre/eclats";
 import { cocherDevoir, dire, enregistrerPerso, supprimerPerso, useEtat } from "../etat";
-import { Coche, Icone } from "../icones";
+import { Icone } from "../icones";
 import { urgence } from "../logique/devoirs";
-import { teinte } from "./commun";
+import { rang, teinte } from "./commun";
 import { Dialogue } from "./Dialogue";
 
 const ADRESSE = /(https?:\/\/[^\s<>"]+)/g;
@@ -34,7 +35,7 @@ function PiecesJointes({ devoir }: { devoir: Homework }) {
             const { maj } = useEtat.getState().donnees;
             if (piece.type === AttachmentType.FILE && (!maj || Date.now() - maj.getTime() > FICHIER_VALABLE_MS)) {
               evenement.preventDefault();
-              dire("Actualise d’abord : PRONOTE périme ses fichiers en quelques minutes.");
+              dire("Actualise d’abord : PRONOTE périme ses fichiers en quelques minutes.");
             }
           }}>
             <Icone nom={piece.type === AttachmentType.FILE ? "piece" : "lien"} taille={18} /> {piece.name || "Lien"}
@@ -45,33 +46,46 @@ function PiecesJointes({ devoir }: { devoir: Homework }) {
   );
 }
 
-export function LigneDevoir({ devoir, maintenant, modifier }: { devoir: Homework; maintenant: Date; modifier?: (devoir: Homework) => void }) {
+export function LigneDevoir({ devoir, maintenant, modifier, cocher = cocherDevoir, i = 0 }: {
+  devoir: Homework; maintenant: Date; modifier?: (devoir: Homework) => void; cocher?: (devoir: Homework, fait: boolean) => unknown; i?: number;
+}) {
+  const sortant = useEtat(etat => etat.sortants.includes(devoir.id));
   const matiere = getSubjectName(devoir.subject);
   const niveau = urgence(devoir, maintenant);
   const presse = !devoir.isDone && (niveau === "vite" || niveau === "retard");
   return (
-    <li className={devoir.isDone ? "devoir fait" : "devoir"} style={teinte(devoir.subject)}>
-      <label className="case-a-cocher">
-        <input type="checkbox" checked={devoir.isDone} onChange={evenement => void cocherDevoir(devoir, evenement.target.checked)}
-          aria-label={`${matiere}, fait`} />
-        <Coche />
-      </label>
-      <div>
-        <p className="matiere">
-          {matiere}
-          {devoir.evaluation && <span className="etiquette controle">Contrôle</span>}
-          {devoir.returnFormat === ReturnFormat.FILE_UPLOAD && <span className="etiquette visio">À déposer sur PRONOTE</span>}
-        </p>
-        <p className="consigne"><Texte html={devoir.content} /></p>
-        <PiecesJointes devoir={devoir} />
-      </div>
-      <div className="fin">
-        <time dateTime={cleJour(devoir.dueDate)} className={presse ? "fluo" : undefined}>{jourRelatif(devoir.dueDate, maintenant)}</time>
-        {devoir.custom && modifier && (
-          <button type="button" className="rond" onClick={() => modifier(devoir)} aria-label={`Modifier ${matiere}`}>
-            <Icone nom="crayon" taille={18} />
-          </button>
-        )}
+    <li className={["devoir entre", devoir.isDone && "fait", sortant && "sortant"].filter(Boolean).join(" ")} style={{ ...teinte(devoir.subject), ...rang(i) }}>
+      <div className="devoir-carte">
+        <label className="case-a-cocher">
+          <input type="checkbox" checked={devoir.isDone} aria-label={`${matiere}, fait`} onChange={evenement => {
+            const { checked } = evenement.target;
+            if (checked) {
+              const { left, top, width, height } = evenement.target.getBoundingClientRect();
+              eclabousser(left + width / 2, top + height / 2);
+            }
+            void cocher(devoir, checked);
+          }} />
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength={1} d="M5.5 12.8l4.4 4.4L18.8 7.6" /></svg>
+        </label>
+        <div className="devoir-texte">
+          <p className="matiere"><span>{matiere}</span></p>
+          <p className="consigne"><span><Texte html={devoir.content} /></span></p>
+          {(devoir.evaluation || devoir.returnFormat === ReturnFormat.FILE_UPLOAD) && (
+            <p className="etiquettes">
+              {devoir.evaluation && <span className="etiquette controle">Contrôle</span>}
+              {devoir.returnFormat === ReturnFormat.FILE_UPLOAD && <span className="etiquette visio">À déposer sur PRONOTE</span>}
+            </p>
+          )}
+          <PiecesJointes devoir={devoir} />
+        </div>
+        <div className="fin">
+          <time dateTime={cleJour(devoir.dueDate)} className={presse ? "fluo" : undefined}>{jourRelatif(devoir.dueDate, maintenant)}</time>
+          {devoir.custom && modifier && (
+            <button type="button" className="rond" onClick={() => modifier(devoir)} aria-label={`Modifier ${matiere}`}>
+              <Icone nom="crayon" taille={18} />
+            </button>
+          )}
+        </div>
       </div>
     </li>
   );
@@ -113,7 +127,7 @@ export function FormulaireDevoir({ devoir, matieres, fermer }: { devoir?: Homewo
         <label className="en-ligne">
           <input type="checkbox" name="controle" defaultChecked={devoir?.evaluation} /> C’est un contrôle
         </label>
-        <p className="aide">Il reste sur cet appareil : ton prof ne le voit pas.</p>
+        <p className="aide">Il reste sur cet appareil : ton prof ne le voit pas.</p>
         <div className="actions">
           {devoir && (
             <button type="button" className="bouton discret danger" onClick={() => { supprimerPerso(devoir.id); dire("Devoir supprimé"); fermer(); }}>

@@ -2,10 +2,11 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } fr
 
 import { dire } from "@/utils/dates";
 
+import { tracer } from "../logique/courbe";
 import { ecrireMoyenne } from "../logique/notes";
 
-const HAUTEUR = 180;
-const MARGE = { haut: 16, bas: 26, gauche: 30, droite: 14 };
+const HAUTEUR = 200;
+const MARGE = { haut: 18, bas: 28, gauche: 30, droite: 16 };
 
 interface Point { date: Date; average: number }
 
@@ -46,6 +47,8 @@ export function Courbe({ points, nom }: { points: Point[]; nom: string }) {
   };
 
   const montre = points[vise ?? points.length - 1];
+  const trace = tracer(points.map(point => [x(point.date), y(point.average)] as const));
+  const sol = HAUTEUR - MARGE.bas;
   return (
     <figure className="courbe">
       <figcaption>
@@ -55,6 +58,7 @@ export function Courbe({ points, nom }: { points: Point[]; nom: string }) {
         aria-label={`${nom} : de ${ecrireMoyenne(points[0].average)} à ${ecrireMoyenne(points.at(-1)!.average)} en ${points.length} notes. Flèches gauche et droite pour parcourir.`}>
         {largeur > 0 && (
           <svg width={largeur} height={HAUTEUR} aria-hidden="true">
+            <defs><linearGradient id="encre-courbe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient></defs>
             {reperes.map(n => (
               <g key={n}>
                 <line x1={MARGE.gauche} x2={largeur - MARGE.droite} y1={y(n)} y2={y(n)} className="repere" />
@@ -64,8 +68,9 @@ export function Courbe({ points, nom }: { points: Point[]; nom: string }) {
             <text x={MARGE.gauche} y={HAUTEUR - 6}>{dire(points[0].date, "court")}</text>
             <text x={largeur - MARGE.droite} y={HAUTEUR - 6} textAnchor="end">{dire(points.at(-1)!.date, "court")}</text>
             {vise !== null && <line x1={x(montre.date)} x2={x(montre.date)} y1={MARGE.haut} y2={HAUTEUR - MARGE.bas} className="viseur" />}
-            <polyline points={points.map(point => `${x(point.date)},${y(point.average)}`).join(" ")} />
-            <circle cx={x(montre.date)} cy={y(montre.average)} r={6} />
+            <path className="aire" d={`${trace}V${sol}H${x(points[0].date)}Z`} />
+            <path className="trait" d={trace} pathLength={1} />
+            <circle style={{ transform: `translate(${x(montre.date)}px, ${y(montre.average)}px)` }} r={7.5} />
           </svg>
         )}
       </div>

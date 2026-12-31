@@ -9,12 +9,12 @@
 
 ## Ce que ça fait
 
-- **Accueil** : une phrase dit où aller (« Maths dans 12 min, salle B 204 »), puis la journée, les devoirs à rendre et les dernières notes.
+- **Accueil** : une phrase dit où aller (« Maths dans 12 min, salle B 204 »), et l'encre baisse à mesure que la journée avance. Dessous, la journée, les devoirs à rendre et les dernières notes.
 - **Cours** : par jour ou par semaine, avec les cours annulés, modifiés et les contrôles bien visibles.
 - **Devoirs** : triés par urgence, à cocher (PRONOTE est prévenu), plus tes devoirs perso.
 - **Notes** : moyennes, évolution et simulateur « et si j'ai 14 au prochain contrôle ».
 - **Hors ligne** : tout ce qui a déjà été chargé reste lisible.
-- **Connexion** : on choisit sa ville et son établissement, Sèchepas ouvre le vrai PRONOTE (ou l’ENT) à la page qui a le QR code, et on revient avec une capture d’écran. Jamais de mot de passe.
+- **Connexion** : on choisit sa ville et son établissement, Sèchepas montre les trois gestes en images, ouvre le vrai PRONOTE (ou l’ENT) à la page qui a le QR code, et on revient avec une capture d’écran. Bloqué ? On dit ce qu’on voit, il dit quoi faire. Jamais de mot de passe.
 
 ## Pourquoi une interface refaite
 
@@ -34,7 +34,7 @@ L'interface est donc refaite avec React et Vite, et **la logique de Papillon est
 | `services/pronote`, `services/shared` | Papillon, adapté : lecture des cours, devoirs, notes, reconnexion par jeton |
 | `services/mock` | Papillon, adapté : données de la démo |
 | `utils/grades`, `utils/subjects`, `utils/format`, `utils/pronote` | Papillon, adapté : moyennes, noms des matières, mise en forme |
-| `src`, `relais`, `api`, `tests` | Sèchepas |
+| `src`, `relais`, `api`, `dessins`, `tests` | Sèchepas |
 
 La communication avec PRONOTE passe par [`@blockshub/pawnote-lts`](https://github.com/BlocksHub/Pawnote-LTS), la même bibliothèque que Papillon.
 
@@ -55,6 +55,16 @@ Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement,
 - **Seule trace** : au-delà de 20 demandes par minute, un compteur partagé entre instances (Runtime Cache de Vercel), rangé sous une empreinte de l'adresse IP. Il s'efface en une minute.
 - **Sur l'appareil** : IndexedDB. « Se déconnecter » efface tout, dans tous les onglets.
 - **CSP stricte** : aucun script ni style extérieur. Deux appels extérieurs permis, depuis le navigateur et sans rien de personnel : l’annuaire des communes (`geo.api.gouv.fr`) et celui des établissements PRONOTE (`index-education.com`). Le texte des devoirs n'est jamais inséré comme du HTML.
+
+## Encre fraîche
+
+« Sèche pas » : l'encre ne sèche jamais. Tout le dessin part de là.
+
+- **L'encre dit quelque chose.** Son niveau en haut de chaque écran, c'est ce qu'il reste de la journée, les devoirs à rendre, ou la moyenne sur 20. Elle est calculée par la carte graphique (`src/encre`, sans bibliothèque), clapote quand on la touche et se met en pause dès qu'on ne la voit plus. Sans WebGL 2, un dégradé la remplace.
+- **Les titres s'étalent.** La police Anybody varie en largeur : chaque ligne s'étire jusqu'au bord (`src/logique/etirement.ts`).
+- **Grave**, la goutte de l'accent, est la mascotte. Elle flotte, suit le doigt des yeux, et fait la tête quand il y a contrôle.
+- **Le logo, l'icône et les lettres du titre** sont calculés par les scripts de `dessins/`.
+- **Moins d'animations** : le réglage de l'appareil est respecté, et il y en a un dans l'appli.
 
 ## Développer
 
@@ -81,4 +91,4 @@ Aucune variable d'environnement, aucun secret. Vercel lit `vercel.json`.
 
 [GPL-3.0](LICENSE). Copyright © l'équipe et les contributeurs de Papillon pour le code d'origine ; copyright © 2026 Spidey Dev pour les modifications, faites à partir du 31 décembre 2026. L'historique Git complet de Papillon est conservé dans ce dépôt.
 
-Police [Outfit](licences/Outfit.txt) (SIL OFL). Lecture des QR codes : [jsQR](https://github.com/cozmo/jsQR) (Apache 2.0). Le nom et le logo de Papillon ne sont pas utilisés.
+Polices [Anybody](licences/Anybody.txt) et [Onest](licences/Onest.txt) (SIL OFL). Lecture des QR codes : [jsQR](https://github.com/cozmo/jsQR) (Apache 2.0). Le nom et le logo de Papillon ne sont pas utilisés.

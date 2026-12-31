@@ -35,7 +35,7 @@ const formats = {
   semaine: new Intl.DateTimeFormat("fr-FR", { weekday: "long" }),
   semaineCourt: new Intl.DateTimeFormat("fr-FR", { weekday: "short" }),
 };
-export const dire = (date: Date, format: keyof typeof formats) => formats[format].format(date);
+export const dire = (date: Date, format: keyof typeof formats) => formats[format].format(date).replace(/\b1(?= \p{L})/u, "1er");
 
 /** « 8 h », « 10 h 15 ». */
 export function heure(date: Date): string {

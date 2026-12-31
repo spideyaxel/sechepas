@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "regions": ["cdg1"],
   "functions": { "api/relais.ts": { "maxDuration": 20 } },
-  "rewrites": [{ "source": "/((?!api/|assets/|icones/).*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/((?!api/|assets/|icones/|videos/).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/(.*)",
@@ -26,6 +26,10 @@
     {
       "source": "/assets/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/videos/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
     },
     {
       "source": "/(sw\\.js|partage\\.js|index\\.html|theme\\.js)",
