@@ -15,8 +15,8 @@
 }
 .cuve canvas { position: absolute; left: 0; bottom: 0; width: 100%; height: 40rem; }
 .sans-encre canvas { display: none; }
-.sans-encre .flotteur { top: auto; bottom: .6rem; left: auto; right: 1rem; }
-.flotteur { position: absolute; top: 0; left: 0; width: 5.4rem; height: 5.4rem; will-change: transform; }
+.flotteur { position: absolute; top: 0; left: 0; width: 5.4rem; height: 5.4rem; opacity: 0; will-change: transform; }
+.sans-encre .flotteur { top: auto; bottom: .6rem; left: auto; right: 1rem; opacity: 1; }
 .flotteur button { display: block; width: 100%; height: 100%; transform-origin: 55% 90%; border-radius: 50%; }
 .flotteur .mascotte { --taille: 100%; }
 /* L'encre et la mascotte vivent sous le texte de l'en-tête, qui laisse passer le doigt. */
@@ -40,7 +40,7 @@
 .accueil .entete-bas { min-height: 13.5rem; }
 .generale { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1em .22em; font-size: clamp(4.6rem, 3rem + 9vw, 7.5rem); font-stretch: 112%; line-height: 1; }
 .generale small { font: 650 1.1rem/1.2 "Onest", sans-serif; letter-spacing: 0; }
-.periode select { min-height: 2.75rem; padding-block: .3rem; border: 0; background: rgb(255 255 255 / 16%); color: #fff; }
+.periode select { min-height: 2.75rem; padding-block: .3rem; border: 0; background-color: rgb(255 255 255 / 16%); color: #fff; }
 .periode option { color: #111a4a; background: #fff; }
 
 /* ------------------------------------------------------------- Navigation */
@@ -253,7 +253,7 @@ nav.recule .goutte-onglet { transition: --debut .42s cubic-bezier(.2, .9, .3, 1.
 .simulateur { display: grid; gap: 1.1rem; padding: 1.35rem 1.25rem 1.4rem; border-radius: 2rem 2rem 2rem .6rem; background: var(--carte); box-shadow: var(--ombre); }
 .note-simu { display: grid; gap: .3rem; }
 .note-simu .titre { font-size: 1.85rem; }
-.note-simu output { display: inline-block; min-width: 2.1em; padding-block: .06em .12em; text-align: center; font-variant-numeric: tabular-nums; }
+.note-simu output { display: inline-flex; justify-content: center; min-width: 2.1em; padding-block: .06em .12em; font-variant-numeric: tabular-nums; }
 .reglages-simu { display: flex; flex-wrap: wrap; gap: .85rem; }
 .reglages-simu label { display: grid; gap: .3rem; color: var(--encre-douce); font-size: .9rem; font-weight: 600; }
 .reglages-simu label:first-child { flex: 1 1 11rem; }

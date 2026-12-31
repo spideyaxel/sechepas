@@ -77,6 +77,14 @@ const Lignes = ({ x, y, largeurs, ecart = 15 }: { x: number; y: number; largeurs
   <>{largeurs.map((largeur, i) => <rect key={i} className="sc-ligne" x={x} y={y + i * ecart} width={largeur} height={7} rx={3.5} />)}</>
 );
 
+/** Une boîte posée sur la page. Safari ignore les filtres dans un dessin : l'ombre est faite à la main. */
+const Boite = ({ x, y, l, h }: { x: number; y: number; l: number; h: number }) => (
+  <>
+    {[9, 6, 3].map(bord => <rect key={bord} className="sc-ombre" x={x - bord} y={y + 5 - bord} width={l + bord * 2} height={h + bord * 2} rx={16 + bord} />)}
+    <rect className="sc-boite" x={x} y={y} width={l} height={h} rx={16} />
+  </>
+);
+
 /** La page d'un navigateur de téléphone. Sur iPhone la barre est en bas, sur Android en haut. */
 function Fenetre({ children, adresse, apple }: { children: ReactNode; adresse: string; apple: boolean }) {
   return (
@@ -134,7 +142,7 @@ const SceneQr = ({ code, apple }: Reglages) => (
     <BarreEleve />
     <Lignes x={18} y={62} largeurs={[120, 86, 140, 104]} ecart={20} />
     <g ref={surgir(1.5, 4.9)}>
-      <rect className="sc-boite" x={56} y={52} width={208} height={128} rx={16} />
+      <Boite x={56} y={52} l={208} h={128} />
       <text className="sc-titre petit" x={160} y={75} textAnchor="middle">Mets ton code</text>
       {[...code].map((chiffre, i) => (
         <g key={i} transform={`translate(${80 + i * 42} 86)`}>
@@ -209,7 +217,7 @@ function Menu({ choix, apple }: { choix: string; apple: boolean }) {
     <>
       <g ref={a([1.7, { opacity: 0, transform: "scale(.5)" }], [2.05, { opacity: 1, transform: "none" }], [4.3, { opacity: 1, transform: "none" }], [4.55, { opacity: 0, transform: "scale(.7)" }])}
         className={apple ? "sc-pop bas" : "sc-pop haut"}>
-        <rect className="sc-boite" x={apple ? 14 : 96} y={y} width={210} height={118} rx={16} />
+        <Boite x={apple ? 14 : 96} y={y} l={210} h={118} />
         <Lignes x={apple ? 30 : 112} y={y + 18} largeurs={[96, 128]} ecart={22} />
         <rect className="sc-surligne" x={apple ? 22 : 104} y={y + 62} width={194} height={40} rx={12} />
         <text className="sc-choix" x={apple ? 34 : 116} y={y + 87}>{choix}</text>

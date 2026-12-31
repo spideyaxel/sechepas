@@ -225,7 +225,12 @@ select, input:not([type="checkbox"], [type="range"], [type="file"]), textarea {
   transition: border-color .2s, box-shadow .2s;
 }
 :is(select, input, textarea):focus-visible { outline: 0; border-color: var(--action); box-shadow: 0 0 0 4px color-mix(in srgb, var(--action) 25%, transparent); }
-select { width: auto; max-width: 100%; padding-right: .6rem; font-weight: 650; }
+/* Sans « appearance », Safari dessine sa propre liste par-dessus la nôtre. */
+select {
+  appearance: none; width: auto; max-width: 100%; padding-right: 2rem; font-weight: 650; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(-45deg, transparent 50%, currentcolor 50%);
+  background-position: right 1.13rem center, right .8rem center; background-size: .36rem .36rem; background-repeat: no-repeat;
+}
 textarea { resize: vertical; }
 ::placeholder { color: var(--encre-douce); opacity: 1; }
 
@@ -248,12 +253,13 @@ summary { cursor: pointer; border-radius: .6rem; }
 /* ------------------------------------------------------------ Signatures */
 
 /* Un titre dont chaque ligne s'étire jusqu'au bord, comme de l'encre qu'on étale. */
-.etire { display: block; max-width: none; line-height: .96; letter-spacing: 0; text-wrap: nowrap; }
+/* Sa largeur vient de la page, jamais de ses lettres : sinon elles la pousseraient en s'étirant. */
+.etire { display: block; width: 100%; max-width: none; min-width: 0; contain: inline-size; line-height: .96; letter-spacing: 0; text-wrap: nowrap; }
 .etire > span { display: block; width: max-content; white-space: nowrap; transform-origin: 0 100%; }
 
 /* Des chiffres qui roulent. */
-.rouleau { --cran: 1.12em; display: inline-flex; font-variant-numeric: tabular-nums; line-height: var(--cran); vertical-align: bottom; }
-.rouleau .roue { display: block; height: var(--cran); overflow: hidden; }
+.rouleau { --cran: 1.12em; display: inline-flex; font-variant-numeric: tabular-nums; line-height: var(--cran); }
+.rouleau .roue { display: block; height: var(--cran); overflow: hidden; overflow: clip; }
 .rouleau .roue > span { display: block; white-space: pre; transform: translateY(calc(var(--n) * -1 * var(--cran))); transition: transform .9s var(--ressort); }
 .rouleau .roue i { display: block; height: var(--cran); font-style: normal; }
 

@@ -28,7 +28,8 @@
 .sc-bouton.jaune { fill: #ffe021; }
 .sc-sur-bouton { fill: #fff; font: 700 14.5px "Onest", sans-serif; }
 .sc-sur-bouton.gros { font: 900 22px "Anybody", sans-serif; }
-.sc-boite { fill: #fff; filter: drop-shadow(0 8px 16px rgb(17 26 74 / 32%)); }
+.sc-boite { fill: #fff; }
+.sc-ombre { fill: rgb(17 26 74 / 7%); }
 .sc-surligne { fill: #ffe53b; }
 .sc-choix { fill: #111a4a; font: 700 14.5px "Onest", sans-serif; }
 .sc-pop { transform-box: fill-box; }

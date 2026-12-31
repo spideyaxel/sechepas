@@ -52,6 +52,7 @@ export function EncreDeLEntete() {
       // Coupée au ras de l'encre, qui passe donc devant elle.
       const [gauche, droite] = [instance.lire(x - taille / 2)[0] - y + enfonce, instance.lire(x + taille / 2)[0] - y + enfonce];
       flotteur.current!.style.transform = `translate(${(x - taille / 2).toFixed(1)}px, ${haut.toFixed(1)}px)`;
+      flotteur.current!.style.opacity = "1";
       flotteur.current!.style.clipPath = `polygon(-200% -160%, 300% -160%, 300% ${(droite + (droite - gauche) * 2).toFixed(1)}px, -200% ${(gauche - (droite - gauche) * 2).toFixed(1)}px)`;
       corps.current!.style.rotate = `${(Math.atan(pente) * .75).toFixed(3)}rad`;
     };

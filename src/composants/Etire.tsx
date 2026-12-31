@@ -30,8 +30,10 @@ export function Etire({ lignes, max = 88, balise: Balise = "h1", className = "",
   lignes: string[]; max?: number; balise?: "h1" | "h2" | "p"; className?: string; children?: ReactNode;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
-  const [mise, setMise] = useState<Ligne[]>([]);
   const cle = lignes.join("\n");
+  // Une mise en page ne vaut que pour le texte qu'elle a mesuré.
+  const [mesuree, setMesuree] = useState<{ cle: string; mise: Ligne[] }>({ cle: "", mise: [] });
+  const mise = mesuree.cle === cle ? mesuree.mise : [];
 
   useLayoutEffect(() => {
     const element = ref.current!;
@@ -39,7 +41,7 @@ export function Etire({ lignes, max = 88, balise: Balise = "h1", className = "",
       const { width } = element.getBoundingClientRect();
       // Les pages en train d'arriver sont un peu réduites : on lit la vraie largeur.
       const largeur = element.offsetWidth || width;
-      if (largeur > 0) setMise(composer(cle.split("\n"), largeur - 1, max, mesurer));
+      if (largeur > 0) setMesuree({ cle, mise: composer(cle.split("\n"), largeur - 1, max, mesurer) });
     };
     calculer();
     const observateur = new ResizeObserver(calculer);
@@ -65,7 +67,7 @@ export function Etire({ lignes, max = 88, balise: Balise = "h1", className = "",
         { duration: 950, delay: i * 70, easing: style.getPropertyValue("--ressort").trim() || "ease-out", fill: "backwards" }
       );
     });
-  }, [mise, cle]);
+  }, [mesuree, cle]);
 
   return (
     <Balise ref={ref} className={`titre etire ${className}`}>
