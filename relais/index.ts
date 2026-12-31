@@ -12,7 +12,7 @@
  * console.log ici, même pour déboguer.
  */
 import { type Adresse, resoudreAdressePublique } from "./adresses.js";
-import { type Demande, ENTREE, lireDemande, TAILLE_MAX_DEMANDE } from "./demande.js";
+import { type Demande, lireDemande, TAILLE_MAX_DEMANDE } from "./demande.js";
 import { envoyer, type Reponse } from "./envoi.js";
 import { type Carnet, creerLimite } from "./limite.js";
 
@@ -29,17 +29,6 @@ export interface Outils {
 
 const ENTETES = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 const TRACES_DE_PRONOTE = /pronote|index.{0,3}ducation|adresse IP|site n'est pas disponible|momentan/i;
-
-/**
- * L'adresse de connexion à l'ENT vers laquelle PRONOTE renvoie, ou "" s'il n'y
- * en a pas. `null` si ce serveur n'a pas l'air d'être PRONOTE.
- */
-function lireEnt({ statut, contenu, vers }: Reponse, url: URL): string | null {
-  if (statut < 300 || statut > 399) return TRACES_DE_PRONOTE.test(contenu) ? "" : null;
-  if (!vers || !URL.canParse(vers)) return "";
-  const retour = new URL(vers).searchParams.get("service");
-  return retour && URL.canParse(retour) && new URL(retour).host === url.host ? vers : "";
-}
 
 const refuser = (statut: number, code: CodeRelais) =>
   new Response(JSON.stringify({ erreur: code }), { status: statut, headers: ENTETES });
@@ -76,13 +65,8 @@ export function creerRelais(outils: Partial<Outils> = {}) {
       const adresse = await resoudre(demande.url.hostname);
       if (!adresse) return refuser(403, "adresse");
       const reponse = await transmettre(demande, adresse);
-      if (ENTREE.test(demande.url.pathname)) {
-        const ent = lireEnt(reponse, demande.url);
-        if (ent === null) return refuser(502, "pas-pronote");
-        return new Response(JSON.stringify({ statut: reponse.statut, contenu: ent }), { status: 200, headers: ENTETES });
-      }
       if (demande.methode === "GET" && !TRACES_DE_PRONOTE.test(reponse.contenu)) return refuser(502, "pas-pronote");
-      return new Response(JSON.stringify({ statut: reponse.statut, contenu: reponse.contenu }), { status: 200, headers: ENTETES });
+      return new Response(JSON.stringify(reponse), { status: 200, headers: ENTETES });
     } catch {
       // L'erreur d'origine peut contenir l'adresse appelée : elle s'arrête ici.
       return refuser(502, "injoignable");

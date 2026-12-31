@@ -156,7 +156,6 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
     if (requete.url() === "https://www.index-education.com/swie/geoloc.php") return void json(ANNUAIRE);
     if (!requete.url().endsWith("/api/relais")) return void requete.continue();
     const { url, methode, corps } = JSON.parse(requete.postData());
-    if (url.endsWith("/eleve.html?fd=1")) return void json({ statut: 302, contenu: `https://ent.ecollege78.fr/cas/login?service=${encodeURIComponent(url)}` });
     void requete.respond({ status: 200, contentType: "application/json", body: JSON.stringify(pronote.repondre({ url: new URL(url), methode, corps })) });
   });
   await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
@@ -173,16 +172,9 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await attendre(page, "Ouvrir PRONOTE");
   await verifier(page, "connexion-etapes");
   await page.screenshot({ path: "captures/connexion-etapes-entier.png", fullPage: true });
-  await Promise.all([
-    page.browserContext().waitForTarget(cible => cible.type() === "page" && cible !== page.target(), { timeout: 10_000 }),
-    page.click("ol a"),
-  ]);
-  for (const autre of await page.browserContext().pages()) if (autre !== page) await autre.close();
-  await page.bringToFront();
-  assert.deepEqual(await page.$$eval("ol a", liens => liens.map(a => a.href)), [`https://ent.ecollege78.fr/auth/login?callback=${encodeURIComponent(`https://ent.ecollege78.fr/cas/login?service=${encodeURIComponent("https://demo.index-education.net/pronote/eleve.html?fd=1")}`)}`]);
-  await cliquer(page, "Ça ne marche pas");
+  assert.equal(await page.$eval("ol a", a => a.href), "https://demo.index-education.net/pronote/eleve.html?fd=1");
+  await cliquer(page, "Je vois autre chose");
   await verifier(page, "connexion-aide");
-  await page.screenshot({ path: "captures/connexion-etapes-entier.png", fullPage: true });
   pronote.pin = await page.$eval(".code-pronote", code => code.textContent);
   assert.match(pronote.pin, /^[1-9]{4}$/);
   await page.reload({ waitUntil: "networkidle0" });

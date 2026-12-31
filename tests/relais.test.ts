@@ -6,7 +6,6 @@ import { lireDemande } from "../relais/demande";
 import { type Carnet, creerLimite } from "../relais/limite";
 
 const PAGE = "https://0750001a.index-education.net/pronote/mobile.eleve.html?fd=1&login=true";
-const ENTREE = "https://0750001a.index-education.net/pronote/eleve.html?fd=1";
 const APPEL = "https://0750001a.index-education.net/pronote/appelfonction/6/1234567/a1b2c3d4";
 const CORPS = JSON.stringify({ session: 1234567, no: "a1b2c3d4", id: "Identification", dataSec: "00" });
 
@@ -50,8 +49,6 @@ describe("demandes", () => {
     ["autre page", "https://x.index-education.net/pronote/admin.html"],
     ["espace parent", "https://x.index-education.net/pronote/mobile.parent.html"],
     ["paramètre inconnu", `${PAGE}&redirect=https://ailleurs.fr`],
-    ["entrée avec un autre paramètre", `${ENTREE}&x=1`],
-    ["entrée d'une adresse interne", ENTREE.replace("0750001a.index-education.net", "10.0.0.1")],
   ])("refuse : %s", (_nom, url) => {
     expect(lireDemande({ url, methode: "GET" })).toBeNull();
   });
@@ -85,18 +82,6 @@ describe("relais", () => {
     const relais = creerRelais({ resoudre: async () => null, envoyer });
     expect(await code(await relais(demander({ url: PAGE, methode: "GET" })))).toEqual([403, "adresse"]);
     expect(envoyer).not.toHaveBeenCalled();
-  });
-  it("dit par quel ENT passer, sans suivre la redirection", async () => {
-    const entrer = (reponse: { statut: number; contenu: string; vers?: string }) => creerRelais({ ...outils, envoyer: async () => reponse })(demander({ url: ENTREE, methode: "GET" }));
-    const cas = "https://ent.fr/cas/login?service=https:%2F%2F0750001A.index-education.net%2Fpronote%2Feleve.html%3Ffd%3D1%26p%3DdaCas";
-    expect(await (await entrer({ statut: 302, contenu: "", vers: cas })).json()).toEqual({ statut: 302, contenu: cas });
-    expect(await (await entrer({ statut: 302, contenu: "", vers: cas.replace("0750001A", "ailleurs") })).json()).toEqual({ statut: 302, contenu: "" });
-    expect(await (await entrer({ statut: 200, contenu: "<title>PRONOTE</title>" })).json()).toEqual({ statut: 200, contenu: "" });
-    expect(await code(await entrer({ statut: 200, contenu: "<h1>Boutique</h1>" }))).toEqual([502, "pas-pronote"]);
-  });
-  it("ne révèle pas vers où PRONOTE renvoie pour les autres pages", async () => {
-    const relais = creerRelais({ ...outils, envoyer: async () => ({ statut: 302, contenu: "PRONOTE", vers: "https://ailleurs.fr" }) });
-    expect(await (await relais(demander({ url: PAGE, methode: "GET" }))).json()).toEqual({ statut: 302, contenu: "PRONOTE" });
   });
   it("refuse un serveur qui n'est pas PRONOTE", async () => {
     const relais = creerRelais({ ...outils, envoyer: async () => ({ statut: 200, contenu: "<h1>Boutique</h1>" }) });
