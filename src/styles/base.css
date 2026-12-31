@@ -199,6 +199,8 @@ dialog {
   width: 100%; max-width: none; max-height: 92dvh; margin: auto 0 0; padding: 0; border: 0;
   background: var(--fond); color: var(--encre); border-radius: 2rem 2rem 0 0;
   overscroll-behavior: contain;
+  /* En montant, elle rebondit un peu au-dessus du bord : on ne voit pas la page dessous. */
+  box-shadow: 0 5rem 0 var(--fond);
 }
 dialog[open] { animation: monter .55s var(--ressort) both; }
 dialog::backdrop { background: var(--voile); animation: apparaitre .25s both; }
@@ -290,7 +292,7 @@ summary { cursor: pointer; border-radius: .6rem; }
 .rideau div { display: grid; place-items: center; margin: -1px 0; background: radial-gradient(90% 60% at 30% 20%, color-mix(in srgb, var(--bleu-clair) 55%, var(--bleu)), var(--bleu) 60%); }
 
 @media (min-width: 40rem) {
-  dialog { width: min(34rem, calc(100vw - 2rem)); margin: auto; border-radius: 2rem 2rem 2rem .6rem; }
+  dialog { width: min(34rem, calc(100vw - 2rem)); margin: auto; border-radius: 2rem 2rem 2rem .6rem; box-shadow: none; }
   .feuille { padding: 1.75rem; }
 }
 
