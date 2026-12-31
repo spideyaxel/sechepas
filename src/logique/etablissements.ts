@@ -81,6 +81,9 @@ export function filtrer(liste: Etablissement[], recherche: string): Etablissemen
  */
 export const pageAvecQr = ({ url }: Etablissement) => `${url}/eleve.html?fd=1`;
 
+/** La recherche qui mène au PRONOTE de cet établissement, pour les ENT qui ne s'ouvrent que de là. */
+export const surGoogle = ({ nom, codePostal }: Etablissement) => `https://www.google.com/search?q=${encodeURIComponent(`PRONOTE ${nom} ${codePostal}`.trim())}`;
+
 /** Quatre chiffres différents, faciles à recopier. */
 export function creerCode(): string {
   const chiffres = [..."123456789"];

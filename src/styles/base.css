@@ -285,8 +285,8 @@ summary { cursor: pointer; border-radius: .6rem; }
 
 /* Le rideau d'encre, entre deux mondes. */
 .rideau { position: fixed; z-index: 40; inset: -14vh 0; pointer-events: none; color: var(--bleu); display: grid; grid-template-rows: 14vh 1fr 14vh; transform: translateY(100%); }
-.rideau svg { width: 100%; height: 100%; fill: currentColor; }
-.rideau svg:last-child { transform: scaleY(-1); }
+.rideau > svg { width: 100%; height: 100%; fill: currentColor; }
+.rideau > svg:last-child { transform: scaleY(-1); }
 .rideau div { display: grid; place-items: center; margin: -1px 0; background: radial-gradient(90% 60% at 30% 20%, color-mix(in srgb, var(--bleu-clair) 55%, var(--bleu)), var(--bleu) 60%); }
 
 @media (min-width: 40rem) {

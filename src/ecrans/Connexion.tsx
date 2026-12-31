@@ -9,15 +9,15 @@ import { calme } from "../apparence";
 import { ChoixEtablissement } from "../composants/ChoixEtablissement";
 import { rang } from "../composants/commun";
 import { EncreDeLEntete, Entete } from "../composants/Entete";
-import { Film, FILMS_PRETS } from "../composants/Film";
+import { Film } from "../composants/Film";
 import type { Humeur } from "../composants/Mascotte";
 import { type NomScene, Scene, Vignette } from "../composants/Scenes";
 import { rideau } from "../encre/Rideau";
 import type { Souci } from "../erreurs";
-import { connecter, dire } from "../etat";
+import { connecter } from "../etat";
 import { Icone } from "../icones";
 import { estApple, estInstallee } from "../installation";
-import { creerCode, type Etablissement, pageAvecQr } from "../logique/etablissements";
+import { creerCode, type Etablissement, pageAvecQr, surGoogle } from "../logique/etablissements";
 import { lireCamera, lireImage } from "../logique/lecteurQr";
 import { prendrePartage } from "../logique/partage";
 import { aller, lien } from "../routeur";
@@ -92,8 +92,8 @@ const VUES: { nom: NomScene | "ordi"; vu: string; titre: (apple: boolean) => str
   {
     nom: "securise", vu: "« Pas sécurisée », ou rien", titre: apple => apple ? "N’appuie pas sur Continuer" : "L’ENT ne répond pas",
     texte: apple => apple
-      ? "Ton iPhone cache ton adresse, et l’ENT refuse. Touche le petit bouton à gauche de l’adresse, puis « Afficher l’adresse IP ». Toujours bloqué ? Copie le lien et ouvre-le dans l’appli Google."
-      : "Coupe ton VPN si tu en as un, puis réessaie. Toujours bloqué ? Copie le lien et ouvre-le dans un autre navigateur.",
+      ? "Safari cache parfois ton adresse IP, et certains ENT refusent. Touche le petit bouton à gauche de l’adresse, puis « Afficher l’adresse IP »."
+      : "Coupe ton VPN si tu en as un, puis réessaie.",
   },
   {
     nom: "ent", vu: "L’accueil de mon ENT", titre: () => "Tu y es presque",
@@ -126,11 +126,6 @@ export default function Connexion() {
     ecrire("connexion", nouveau).catch(() => {});
   };
   const enHaut = () => scrollTo({ top: 0, behavior: "smooth" });
-
-  const copierLien = async (choisi: Etablissement) => {
-    const copie = await navigator.clipboard.writeText(pageAvecQr(choisi)).then(() => true, () => false);
-    dire(copie ? "Lien copié." : "Copie impossible. Reste appuyé sur « Ouvrir PRONOTE » pour copier son lien.");
-  };
 
   const essayer = async (code: CodeQr, pin: string, etablissement: Etablissement | null) => {
     setEnCours(true);
@@ -257,7 +252,7 @@ export default function Connexion() {
             </li>
           ))}
         </ol>
-        {FILMS_PRETS && <button type="button" className="bouton discret" onClick={() => setFilm(true)}><Icone nom="lecture" taille={20} /> Voir la vidéo</button>}
+        <button type="button" className="bouton discret" onClick={() => setFilm(true)}><Icone nom="lecture" taille={20} /> Voir la vidéo</button>
         <div className="appel">{ouvrir("Ouvrir PRONOTE", "jaune large")}</div>
       </>
     );
@@ -290,7 +285,13 @@ export default function Connexion() {
                 <h3>{choisie.titre(apple)}</h3>
                 <p>{choisie.texte(apple, code)}</p>
                 {choisie.nom === "ordi" ? <>{viseur}{boutonCamera}</> : ouvrir("Rouvrir PRONOTE", "")}
-                {choisie.nom === "securise" && <button type="button" className="bouton discret" onClick={() => void copierLien(etablissement)}><Icone nom="copier" taille={20} /> Copier le lien</button>}
+                {choisie.nom === "securise" && (
+                  // Certains ENT s'ouvrent depuis Google et pas depuis ailleurs. Une fois connecté là-bas, notre lien passe.
+                  <>
+                    <p className="aide">Toujours bloqué ? Passe par Google : ouvre ton PRONOTE dans les résultats et connecte-toi. Puis reviens toucher « Rouvrir PRONOTE ».</p>
+                    <a className="bouton discret" href={surGoogle(etablissement)} target="_blank" rel="noopener">Passer par Google <Icone nom="lien" taille={20} /></a>
+                  </>
+                )}
               </div>
             )}
           </section>

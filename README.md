@@ -64,6 +64,7 @@ Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement,
 - **Les titres s'étalent.** La police Anybody varie en largeur : chaque ligne s'étire jusqu'au bord (`src/logique/etirement.ts`).
 - **Grave**, la goutte de l'accent, est la mascotte. Elle flotte, suit le doigt des yeux, et fait la tête quand il y a contrôle.
 - **Le logo, l'icône et les lettres du titre** sont calculés par les scripts de `dessins/`.
+- **Les vidéos** du site filment les vrais composants, image par image. Elles sont hébergées ici et ne se chargent que si on appuie dessus.
 - **Moins d'animations** : le réglage de l'appareil est respecté, et il y en a un dans l'appli.
 
 ## Développer
@@ -83,6 +84,7 @@ Aucune variable d'environnement, aucun secret. Vercel lit `vercel.json`.
 
 - Espace **élève** seulement, pas parent ni prof.
 - La connexion complète n'a été vérifiée que face au faux PRONOTE des tests, pas sur un vrai compte. Le relais en ligne ouvre bien une session sur le [serveur de démonstration officiel](https://demo.index-education.net/pronote/) (PRONOTE 2026.2.9), sans aller jusqu'à l'identification.
+- L'affichage et la connexion ont été essayés avec WebKit 2.52, le moteur de Safari, mais pas sur un vrai iPhone.
 - Un serveur PRONOTE peut refuser les connexions venant de Vercel, ou couper une session si l'adresse IP du relais change.
 - PRONOTE n'a pas d'accès public documenté : une mise à jour peut casser la connexion.
 - L'offre gratuite de Vercel est réservée à un usage non commercial.

@@ -75,7 +75,7 @@
 .affiche-film { position: relative; justify-self: center; width: min(100%, 20rem); border-radius: 2.4rem 2.4rem 2.4rem .8rem; overflow: hidden; box-shadow: 0 30px 50px -28px rgb(17 26 74 / 70%); transition: transform .6s var(--ressort); }
 .affiche-film:active { transform: scale(.96); }
 .affiche-film img { width: 100%; height: auto; background: var(--bleu); }
-.lecture { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 50% 50% 50% 14%; background: radial-gradient(circle at 34% 24%, #fff59a, #ffe021 50%, #ffb800); color: var(--nuit); box-shadow: 0 14px 30px -10px rgb(0 0 0 / 60%); animation: respirer 2.2s ease-in-out infinite; }
+.lecture { position: absolute; inset: auto 0 6%; margin-inline: auto; display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 50% 50% 50% 14%; background: radial-gradient(circle at 34% 24%, #fff59a, #ffe021 50%, #ffb800); color: var(--nuit); box-shadow: 0 14px 30px -10px rgb(0 0 0 / 60%); animation: respirer 2.2s ease-in-out infinite; }
 .lecture svg { fill: currentColor; }
 .bande .bouton { justify-self: center; }
 

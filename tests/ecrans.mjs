@@ -63,6 +63,9 @@ async function verifier(page, nom) {
   await page.screenshot({ path: `captures/${nom}.png`, fullPage: false });
   const deborde = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   if (deborde) soucis.push(`${nom} : la page déborde en largeur`);
+  // La page coupe ce qui dépasse : un titre trop large ne se verrait pas dans la mesure du dessus.
+  const coupes = await page.$$eval(".etire > span", lignes => lignes.filter(l => l.getBoundingClientRect().right > innerWidth).map(l => l.textContent));
+  if (coupes.length > 0) soucis.push(`${nom} : titre coupé, ${coupes.join(", ")}`);
   await page.evaluate(await (await import("node:fs/promises")).readFile(axe, "utf8"));
   const { violations } = await page.evaluate(() => globalThis.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }));
   for (const v of violations) soucis.push(`${nom} : ${v.id}, ${v.nodes.slice(0, 3).map(n => `${n.target} ${n.any[0]?.message ?? ""}`).join(" ; ")}`);
@@ -132,6 +135,26 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await page.$eval(".devoir input", case_ => case_.click());
   await attendre(page, "5 devoirs");
   await attendre(page, "2 devoirs faits");
+  await page.close();
+}
+
+// --- Les vidéos : rien avant d'appuyer, puis elles se chargent et se ferment
+{
+  etape = "vidéos";
+  const page = await ouvrir();
+  const demandees = [];
+  page.on("request", requete => { if (requete.url().endsWith(".mp4")) demandees.push(new URL(requete.url()).pathname); });
+  const regarder = async bouton => {
+    await page.click(bouton);
+    await page.waitForFunction(() => document.querySelector("dialog video")?.readyState > 0);
+    await page.click('dialog [aria-label="Fermer"]');
+    await page.waitForFunction(() => !document.querySelector("dialog"));
+  };
+  await page.goto(SITE, { waitUntil: "networkidle0" });
+  assert.deepEqual(demandees, []);
+  await regarder(".affiche-film");
+  await regarder(".trois-gestes button.discret");
+  assert.deepEqual([...new Set(demandees)], ["/videos/bande-annonce.mp4", "/videos/connexion.mp4"]);
   await page.close();
 }
 
@@ -234,7 +257,7 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   assert.equal(await page.$eval(".rappel strong", code => code.textContent), pronote.pin, "le code doit survivre à une fermeture");
   await verifier(page, "connexion-retour");
   await cliquer(page, "je suis bloqué");
-  for (const [vu, aide] of [["mais pas de QR code", "version téléphone"], ["Pas sécurisée", "Copier le lien"], ["accueil de mon ENT", "Rouvrir PRONOTE"], ["j’ai un ordi", "Scanner avec la caméra"], ["Un petit QR code vert", "Parfait"]]) {
+  for (const [vu, aide] of [["mais pas de QR code", "version téléphone"], ["Pas sécurisée", "Passer par Google"], ["accueil de mon ENT", "Rouvrir PRONOTE"], ["j’ai un ordi", "Scanner avec la caméra"], ["Un petit QR code vert", "Parfait"]]) {
     await cliquer(page, vu);
     await attendre(page, aide);
   }

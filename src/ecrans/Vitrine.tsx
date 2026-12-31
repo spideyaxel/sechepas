@@ -1,26 +1,19 @@
 import "../styles/scenes.css";
 import "../styles/vitrine.css";
 
-import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-
-import { generateMockGrades, generateMockPeriods, generateMockTimetable } from "@/services/mock/data";
-import type { Homework } from "@/services/shared/homework";
-import { ajouterJours, debutDuJour, duree, heure, lundiDe } from "@/utils/dates";
+import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { calme, couleursDeLEncre } from "../apparence";
 import { rang } from "../composants/commun";
-import { LigneDevoir } from "../composants/Devoir";
-import { EncreDeLEntete, Entete } from "../composants/Entete";
+import { DemoDevoirs, DemoHeure, DemoNotes } from "../composants/Demos";
 import { Etire } from "../composants/Etire";
-import { Film, FILMS_PRETS, type NomFilm } from "../composants/Film";
+import { Film, type NomFilm } from "../composants/Film";
 import { Installer } from "../composants/Installer";
 import { type Humeur, Mascotte } from "../composants/Mascotte";
 import { type NomScene, Scene } from "../composants/Scenes";
-import { Simulateur } from "../composants/Simulateur";
 import { type Bassin, creerBassin } from "../encre/bassin";
-import { feter } from "../encre/eclats";
 import { rideau } from "../encre/Rideau";
-import { dire, essayerDemo, faireSortir, useEtat } from "../etat";
+import { dire, essayerDemo } from "../etat";
 import { Icone } from "../icones";
 import a2 from "../images/lettres/a2.webp";
 import c from "../images/lettres/c.webp";
@@ -30,7 +23,6 @@ import p2 from "../images/lettres/p2.webp";
 import s from "../images/lettres/s.webp";
 import s2 from "../images/lettres/s2.webp";
 import { estApple } from "../installation";
-import { bilanDuJour, phraseDuMoment } from "../logique/journee";
 import { aller, lien } from "../routeur";
 
 const CODE = "https://github.com/spideyaxel/sechepas";
@@ -218,77 +210,6 @@ function Panneau({ lignes, texte, className, avant, children }: { lignes: string
   );
 }
 
-// ---------------------------------------------------------------- Les démos
-
-/** On fait glisser l'heure, et l'accueil de l'appli suit. C'est le vrai, avec de faux cours. */
-function DemoHeure() {
-  const [minute, setMinute] = useState(8 * 60 + 48);
-  const mardi = useMemo(() => ajouterJours(lundiDe(new Date()), 1), []);
-  const cours = useMemo(() => generateMockTimetable(lundiDe(mardi)), [mardi]);
-  const maintenant = new Date(debutDuJour(mardi).getTime());
-  maintenant.setHours(0, minute);
-  const phrase = phraseDuMoment(cours.filter(autre => autre.from.getDate() === mardi.getDate()), maintenant);
-  const { total, reste } = bilanDuJour(cours, mardi, maintenant);
-
-  return (
-    <div className="ecran-demo">
-      <div className="scene">
-        <EncreDeLEntete />
-        <Entete avant={<p className="salut">Salut toi</p>} actions={<p className="heure-demo titre">{heure(maintenant)}</p>}
-          lignes={reste > 0 ? phrase.lignes : ["C’est fini", "file"]} max={72} niveau={reste / total} humeur={reste > 0 ? "content" : "joie"}>
-          {reste > 0 && phrase.salle && <p className="ou"><mark className="fluo titre">{/^[a-z]?\s?\d/i.test(phrase.salle) ? "Salle " : ""}{phrase.salle}</mark></p>}
-          <p className="niveau">{reste > 0 ? <>Encore <strong>{duree(reste)}</strong> de cours aujourd’hui</> : "Plus de cours aujourd’hui"}</p>
-        </Entete>
-      </div>
-      <label className="glisse-heure">Fais glisser l’heure
-        <input type="range" min={7 * 60 + 30} max={17 * 60} step={2} value={minute} onChange={evenement => setMinute(Number(evenement.target.value))}
-          aria-valuetext={heure(maintenant)} style={{ "--plein": `${(minute - 450) / 570 * 100}%` } as CSSProperties} />
-      </label>
-    </div>
-  );
-}
-
-function DemoDevoirs() {
-  const maintenant = useMemo(() => new Date(), []);
-  const depart = useMemo<Homework[]>(() => [
-    ["Mathématiques", "Exercices 42 à 47, et sans la calculette.", 1],
-    ["Français", "Lire Germinal. En entier. Oui, en entier.", 1],
-    ["Anglais", "Apprendre « to procrastinate » au prétérit.", 3],
-  ].map(([subject, content, jours], i) => ({
-    id: `vitrine-${i}`, subject: String(subject), content: String(content), dueDate: ajouterJours(debutDuJour(maintenant), Number(jours)),
-    isDone: false, attachments: [], evaluation: i === 0, custom: false,
-  })), []);
-  const [devoirs, setDevoirs] = useState(depart);
-  const sortants = useEtat(etat => etat.sortants);
-  const restants = devoirs.filter(devoir => !devoir.isDone || sortants.includes(devoir.id));
-
-  const cocher = (devoir: Homework, fait: boolean) => {
-    if (fait) faireSortir(devoir.id);
-    const suite = devoirs.map(autre => autre.id === devoir.id ? { ...autre, isDone: fait } : autre);
-    setDevoirs(suite);
-    if (suite.every(autre => autre.isDone)) setTimeout(feter, 700);
-  };
-
-  return restants.length > 0
-    ? <ul className="devoirs">{restants.map((devoir, i) => <LigneDevoir key={devoir.id} devoir={devoir} maintenant={maintenant} cocher={cocher} i={i} />)}</ul>
-    : (
-      <div className="tout-fait entre">
-        <Mascotte humeur="fier" taille="8rem" />
-        <p className="titre">Tout est fait</p>
-        <button type="button" className="bouton" onClick={() => setDevoirs(depart)}>Encore</button>
-      </div>
-    );
-}
-
-function DemoNotes() {
-  const notes = useMemo(() => {
-    const maintenant = new Date();
-    const [premier] = generateMockPeriods(maintenant);
-    return generateMockGrades(premier, premier.end);
-  }, []);
-  return <Simulateur notes={notes} />;
-}
-
 // --------------------------------------------------------------------- Page
 
 const GESTES: { nom: NomScene; titre: string; texte: string }[] = [
@@ -379,19 +300,19 @@ export default function Vitrine() {
         </ol>
         <div className="actions">
           <a className="bouton" {...connecter}>Connecter mon PRONOTE</a>
-          {FILMS_PRETS && <button type="button" className="bouton discret" onClick={() => setFilm("connexion")}><Icone nom="lecture" taille={20} /> Voir la vidéo</button>}
+          <button type="button" className="bouton discret" onClick={() => setFilm("connexion")}><Icone nom="lecture" taille={20} /> Voir la vidéo</button>
         </div>
       </Panneau>
       <Panneau className="donnees" lignes={["Et mes", "données ?"]} texte="Elles sont à toi. Alors elles restent chez toi.">
         <Donnees />
       </Panneau>
-      {FILMS_PRETS && <Panneau className="bande" lignes={["À montrer", "à ta classe"]}>
+      <Panneau className="bande" lignes={["À montrer", "à ta classe"]}>
         <button type="button" className="affiche-film" onClick={() => setFilm("bande-annonce")} aria-label="Lire la vidéo de présentation">
           <img src="/videos/bande-annonce.webp" alt="" loading="lazy" width={720} height={1280} />
           <span className="lecture"><Icone nom="lecture" taille={44} /></span>
         </button>
         <button type="button" className="bouton" onClick={() => void partager()}>Partager Sèchepas</button>
-      </Panneau>}
+      </Panneau>
       <Panneau className="questions" lignes={["Questions", "pas bêtes"]}>
         <div className="reponses">
           {QUESTIONS.map(([question, reponse]) => (

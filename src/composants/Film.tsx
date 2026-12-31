@@ -1,7 +1,5 @@
 import { Dialogue } from "./Dialogue";
 
-export const FILMS_PRETS = false;
-
 export type NomFilm = "connexion" | "bande-annonce";
 
 /** Une vidéo dans une fenêtre. Hébergée ici, chargée seulement si on l'ouvre. */
