@@ -50,8 +50,9 @@ Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement,
 ### Sécurité
 
 - **Relais** : HTTPS seulement, deux types d'adresses acceptés (la page `mobile.eleve.html` et `appelfonction`), adresses locales et privées refusées après résolution DNS, connexion à l'adresse vérifiée, aucune redirection suivie, réponse limitée à 4 Mo.
-- **Accès** : uniquement les demandes du site (origine et `Sec-Fetch-Site`). Ça bloque les autres sites ; un programme hors navigateur peut imiter ces en-têtes, d'où la limite de demandes par adresse IP.
-- **Rien n'est enregistré** : ni base, ni fichier, ni `console.log`. Les demandes passent dans le corps d'un `POST`, donc rien de personnel dans les adresses que Vercel peut journaliser.
+- **Accès** : uniquement les demandes du site (origine et `Sec-Fetch-Site`). Ça bloque les autres sites. Un programme hors navigateur peut imiter ces en-têtes, d'où la limite : environ 300 demandes par minute et par adresse IP, large car tout un lycée peut partager la même.
+- **Rien n'est enregistré** : ni base, ni fichier, ni `console.log`. Les demandes passent dans le corps d'un `POST`, donc rien de personnel dans les adresses que Vercel peut journaliser. Le relais voit les messages passer : PRONOTE ne les chiffre pas toujours en plus du HTTPS.
+- **Seule trace** : au-delà de 20 demandes par minute, un compteur partagé entre instances (Runtime Cache de Vercel), rangé sous une empreinte de l'adresse IP. Il s'efface en une minute.
 - **Sur l'appareil** : IndexedDB. « Se déconnecter » efface tout, dans tous les onglets.
 - **CSP stricte** : aucun script, style ou appel extérieur. Le texte des devoirs n'est jamais inséré comme du HTML.
 
@@ -71,7 +72,7 @@ Aucune variable d'environnement, aucun secret. Vercel lit `vercel.json`.
 ## Limites connues
 
 - Espace **élève** seulement, pas parent ni prof.
-- La connexion n'a été vérifiée que face au faux PRONOTE des tests, pas sur un vrai compte.
+- La connexion complète n'a été vérifiée que face au faux PRONOTE des tests, pas sur un vrai compte. Le relais en ligne ouvre bien une session sur le [serveur de démonstration officiel](https://demo.index-education.net/pronote/) (PRONOTE 2026.2.9), sans aller jusqu'à l'identification.
 - Un serveur PRONOTE peut refuser les connexions venant de Vercel, ou couper une session si l'adresse IP du relais change.
 - PRONOTE n'a pas d'accès public documenté : une mise à jour peut casser la connexion.
 - L'offre gratuite de Vercel est réservée à un usage non commercial.

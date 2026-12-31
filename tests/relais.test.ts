@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { creerRelais } from "../relais";
 import { estAdressePublique } from "../relais/adresses";
 import { lireDemande } from "../relais/demande";
-import { creerLimite } from "../relais/limite";
+import { type Carnet, creerLimite } from "../relais/limite";
 
 const PAGE = "https://0750001a.index-education.net/pronote/mobile.eleve.html?fd=1&login=true";
 const APPEL = "https://0750001a.index-education.net/pronote/appelfonction/6/1234567/a1b2c3d4";
@@ -104,7 +104,34 @@ describe("relais", () => {
   });
 });
 
-it("remet le compteur à zéro après une minute", () => {
-  const passe = creerLimite(1);
-  expect([passe("a", 0), passe("a", 1), passe("a", 60_000)]).toEqual([true, false, true]);
+describe("limite", () => {
+  const carnetPartage = () => {
+    const pages = new Map<string, Record<string, number>>();
+    const carnet: Carnet = { lire: async cle => pages.get(cle) ?? null, ecrire: async (cle, comptes) => { pages.set(cle, comptes); } };
+    return { pages, carnet };
+  };
+
+  it("remet le compteur à zéro à la minute suivante", async () => {
+    const passe = creerLimite(1);
+    expect([await passe("a", 0), await passe("a", 1), await passe("a", 60_000)]).toEqual([true, false, true]);
+  });
+  it("compte entre plusieurs instances", async () => {
+    const { pages, carnet } = carnetPartage();
+    const instances = Array.from({ length: 4 }, () => creerLimite(100, carnet));
+    let acceptees = 0;
+    for (let i = 0; i < 1000; i++) if (await instances[i % 4]("1.2.3.4", 0)) acceptees++;
+    expect(acceptees).toBeGreaterThanOrEqual(80);
+    expect(acceptees).toBeLessThan(180);
+    // Une autre adresse n'est pas touchée, et l'IP n'apparaît pas dans le carnet.
+    expect(await instances[0]("5.6.7.8", 0)).toBe(true);
+    expect(JSON.stringify([...pages])).not.toContain("1.2.3.4");
+  });
+  it("ne dérange pas le carnet pour un usage normal, et survit à sa panne", async () => {
+    const { pages, carnet } = carnetPartage();
+    const passe = creerLimite(300, carnet);
+    for (let i = 0; i < 15; i++) await passe("a", 0);
+    expect(pages.size).toBe(0);
+    const enPanne = creerLimite(300, { lire: async () => { throw new Error(); }, ecrire: async () => {} });
+    for (let i = 0; i < 40; i++) expect(await enPanne("a", 0)).toBe(true);
+  });
 });

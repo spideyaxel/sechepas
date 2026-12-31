@@ -142,7 +142,7 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
 // --- Vraie connexion par QR code, face au faux PRONOTE
 {
   etape = "connexion";
-  const pronote = new FauxPronote();
+  const pronote = new FauxPronote(new Date(), false);
   const page = await ouvrir({ erreursPermises: true });
   await page.setBypassServiceWorker(true);
   await page.setRequestInterception(true);

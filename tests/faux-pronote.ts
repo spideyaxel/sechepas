@@ -1,7 +1,8 @@
 /**
  * Un PRONOTE de poche, pour tester sans compte. Il parle le protocole chiffré
- * de la version 2025 tel que Pawnote l'attend : sessions, clés AES, numéros
- * d'ordre, jetons à usage unique. Il ne prouve pas que le vrai PRONOTE répond
+ * tel que Pawnote l'attend : sessions, clés AES, numéros d'ordre, jetons à
+ * usage unique. Les messages sont chiffrés et compressés ou en clair dans le
+ * HTTPS, comme sur le serveur de démonstration 2026.2.9 du vrai PRONOTE. Il ne prouve pas que le vrai PRONOTE répond
  * pareil, seulement que Sèchepas et le relais tiennent la conversation.
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -57,8 +58,11 @@ export class FauxPronote {
   private suivante = 1_000_001;
   private readonly aujourdhui: Date;
 
-  constructor(aujourdhui = new Date()) {
+  private readonly chiffre: boolean;
+
+  constructor(aujourdhui = new Date(), chiffre = true) {
     this.aujourdhui = aujourdhui;
+    this.chiffre = chiffre;
   }
 
   /** Le contenu du QR code, comme PRONOTE l'affiche. */
@@ -87,8 +91,9 @@ export class FauxPronote {
       this.sessions.delete(session.id);
       return { statut: 200, contenu: EXPIREE };
     }
-    const hexa = pako.inflateRaw(enOctets(dechiffrer(demande.dataSec, session.cle, iv)), { to: "string" });
-    const recu = JSON.parse(forge.util.decodeUtf8(forge.util.hexToBytes(hexa)));
+    const recu = this.chiffre
+      ? JSON.parse(forge.util.decodeUtf8(forge.util.hexToBytes(pako.inflateRaw(enOctets(dechiffrer(demande.dataSec, session.cle, iv)), { to: "string" }))))
+      : demande.dataSec;
     this.appels.push(demande.id);
 
     const cle = session.cle;
@@ -96,6 +101,7 @@ export class FauxPronote {
     const data = this.fonction(demande.id, recu.data, session);
     const reponse = JSON.stringify({ data });
     session.ordre++;
+    if (!this.chiffre) return { statut: 200, contenu: JSON.stringify({ dataSec: { data } }) };
     return {
       statut: 200,
       contenu: JSON.stringify({ dataSec: chiffrer(enChaine(pako.deflateRaw(new TextEncoder().encode(reponse))), cle, session.iv) }),
@@ -105,7 +111,7 @@ export class FauxPronote {
   private ouvrir() {
     const id = this.suivante++;
     this.sessions.set(id, { id, cle: "", iv: "", ordre: 0, connecte: false });
-    return `<!doctype html><title>PRONOTE</title><span>PRONOTE 2025.2.3</span><script>onload = function () { Start ({h:'${id}',a:6,d:false,CrA:true,CoA:true}) }</script>`;
+    return `<!doctype html><title>PRONOTE</title><span>PRONOTE 2026.2.9</span><script>onload = function () { Start ({h:'${id}',a:6,d:false,CrA:${this.chiffre},CoA:${this.chiffre}}) }</script>`;
   }
 
   // Le protocole de PRONOTE n'est pas typé.
@@ -172,7 +178,7 @@ export class FauxPronote {
     return {
       identifiantNav: "NAV-1",
       General: {
-        versionPN: "2025.2.3", PlacesParJour: 20,
+        versionPN: "2026.2.9", PlacesParJour: 20,
         JourOuvre: date(this.aujourdhui), PremierLundi: date(this.lundi(this.premiereSemaine)),
         PremiereDate: date(this.lundi(this.premiereSemaine)), DerniereDate: date(this.lundi(30)),
         DomainesFrequences: [null, { V: "[1..40]" }, { V: "[]" }], LibellesFrequences: ["", "S1", "S2"],

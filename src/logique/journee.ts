@@ -37,7 +37,7 @@ export function phraseDuMoment(cours: Course[], maintenant: Date): Phrase {
       debut: `${nommer(actuel)} jusqu’à ${heure(actuel.to)}`,
       salle: actuel.room,
       precision: enchaine
-        ? `Ensuite, ${getShortSubjectName(suivant.subject)} à ${heure(suivant.from)}${suivant.room ? ` en ${suivant.room}` : ""}.`
+        ? `Ensuite, ${getShortSubjectName(suivant.subject)} à ${heure(suivant.from)}${suivant.room ? `, ${suivant.room}` : ""}.`
         : "Après, c’est fini pour aujourd’hui.",
     };
   }

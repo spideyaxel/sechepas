@@ -36,7 +36,7 @@ export function APropos() {
       </p>
       <p>
         Un navigateur n’a pas le droit de parler directement à PRONOTE. Tes demandes passent donc par un relais, hébergé par Vercel à Paris.
-        Il les transmet et n’en garde rien, pas même dans un journal. Comme tout hébergeur, Vercel voit ton adresse IP et l’heure de tes visites.
+        Il les voit passer, les transmet et n’en garde rien, pas même dans un journal. Comme tout hébergeur, Vercel voit ton adresse IP et l’heure de tes visites.
       </p>
       <p>« Se déconnecter » efface tout de l’appareil.</p>
       <h2>Merci</h2>

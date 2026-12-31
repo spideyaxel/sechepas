@@ -3,17 +3,18 @@
  *
  * Un navigateur n'a pas le droit d'appeler PRONOTE depuis un autre site (CORS)
  * ni d'imiter l'appli mobile. Le relais transmet donc la demande, et rien
- * d'autre : il ne connaît ni session, ni clé, ni compte. Tout l'état PRONOTE
- * (numéro de session, clé AES, compteur) vit dans le navigateur de l'élève,
- * donc deux demandes peuvent tomber sur deux instances sans se gêner.
+ * d'autre : il voit passer les messages et n'en retient rien. Tout l'état
+ * PRONOTE (numéro de session, clé AES, compteur) vit dans le navigateur de
+ * l'élève, donc deux demandes peuvent tomber sur deux instances sans se gêner.
  *
- * Rien n'est écrit : ni base, ni fichier, ni journal. Ne pas ajouter de
+ * Rien n'est écrit : ni base, ni fichier, ni journal. Seule exception, un
+ * compteur anonyme qui s'efface en une minute, pour limiter les abus. Ne pas ajouter de
  * console.log ici, même pour déboguer.
  */
 import { type Adresse, resoudreAdressePublique } from "./adresses.js";
 import { type Demande, lireDemande, TAILLE_MAX_DEMANDE } from "./demande.js";
 import { envoyer, type Reponse } from "./envoi.js";
-import { creerLimite } from "./limite.js";
+import { type Carnet, creerLimite } from "./limite.js";
 
 export type CodeRelais = "origine" | "demande" | "adresse" | "limite" | "injoignable" | "pas-pronote";
 
@@ -22,6 +23,8 @@ export interface Outils {
   envoyer: (demande: Demande, adresse: Adresse) => Promise<Reponse>;
   /** Demandes par minute et par IP. Large : tout un lycée peut partager une IP. */
   parIp: number;
+  /** Pour compter entre instances. Sans lui, chacune compte seule. */
+  carnet?: Carnet;
 }
 
 const ENTETES = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
@@ -39,15 +42,15 @@ function vientDuSite(requete: Request): boolean {
 }
 
 export function creerRelais(outils: Partial<Outils> = {}) {
-  const { resoudre, envoyer: transmettre, parIp }: Outils = {
+  const { resoudre, envoyer: transmettre, parIp, carnet }: Outils = {
     resoudre: resoudreAdressePublique, envoyer, parIp: 300, ...outils,
   };
-  const passe = creerLimite(parIp);
+  const passe = creerLimite(parIp, carnet);
 
   return async (requete: Request): Promise<Response> => {
     if (!vientDuSite(requete)) return refuser(403, "origine");
     // Posé par Vercel : le visiteur ne peut pas le falsifier.
-    if (!passe(requete.headers.get("x-real-ip") ?? "inconnue")) return refuser(429, "limite");
+    if (!await passe(requete.headers.get("x-real-ip") ?? "inconnue")) return refuser(429, "limite");
 
     let demande: Demande | null = null;
     try {
