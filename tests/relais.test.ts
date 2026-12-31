@@ -6,6 +6,7 @@ import { lireDemande } from "../relais/demande";
 import { type Carnet, creerLimite } from "../relais/limite";
 
 const PAGE = "https://0750001a.index-education.net/pronote/mobile.eleve.html?fd=1&login=true";
+const FICHE = "https://0750001a.index-education.net/pronote/InfoMobileApp.json?id=0D264427-EEFC-4810-A9E9-346942A862A4";
 const APPEL = "https://0750001a.index-education.net/pronote/appelfonction/6/1234567/a1b2c3d4";
 const CORPS = JSON.stringify({ session: 1234567, no: "a1b2c3d4", id: "Identification", dataSec: "00" });
 
@@ -49,6 +50,8 @@ describe("demandes", () => {
     ["autre page", "https://x.index-education.net/pronote/admin.html"],
     ["espace parent", "https://x.index-education.net/pronote/mobile.parent.html"],
     ["paramètre inconnu", `${PAGE}&redirect=https://ailleurs.fr`],
+    ["fiche avec un autre paramètre", `${FICHE}&x=1`],
+    ["fiche d'une adresse interne", FICHE.replace("0750001a.index-education.net", "10.0.0.1")],
   ])("refuse : %s", (_nom, url) => {
     expect(lireDemande({ url, methode: "GET" })).toBeNull();
   });
@@ -82,6 +85,12 @@ describe("relais", () => {
     const relais = creerRelais({ resoudre: async () => null, envoyer });
     expect(await code(await relais(demander({ url: PAGE, methode: "GET" })))).toEqual([403, "adresse"]);
     expect(envoyer).not.toHaveBeenCalled();
+  });
+  it("ne garde de la fiche de l'établissement que l'adresse de l'ENT", async () => {
+    const fiche = (contenu: string) => creerRelais({ ...outils, envoyer: async () => ({ statut: 200, contenu }) })(demander({ url: FICHE, methode: "GET" }));
+    expect(await (await fiche('{"espaces":[],"CAS":{"actif":true,"casURL":"https://ent.fr/cas","jetonCAS":"secret"}}')).json()).toEqual({ statut: 200, contenu: "https://ent.fr/cas" });
+    expect(await (await fiche('{"espaces":[],"CAS":{"actif":false,"casURL":""}}')).json()).toEqual({ statut: 200, contenu: "" });
+    expect(await code(await fiche("<h1>Boutique</h1>"))).toEqual([502, "pas-pronote"]);
   });
   it("refuse un serveur qui n'est pas PRONOTE", async () => {
     const relais = creerRelais({ ...outils, envoyer: async () => ({ statut: 200, contenu: "<h1>Boutique</h1>" }) });

@@ -4,10 +4,10 @@ import { type CodeQr, lireCodeQr } from "@/utils/pronote/qrcode";
 
 import { ChoixEtablissement } from "../composants/ChoixEtablissement";
 import type { Souci } from "../erreurs";
-import { connecter } from "../etat";
+import { connecter, dire } from "../etat";
 import { Icone } from "../icones";
 import { estApple, estInstallee } from "../installation";
-import { creerCode, type Etablissement, pageAvecQr } from "../logique/etablissements";
+import { creerCode, type Etablissement, pageAvecQr, trouverEnt } from "../logique/etablissements";
 import { lireCamera, lireImage } from "../logique/lecteurQr";
 import { prendrePartage } from "../logique/partage";
 import { aller, lien } from "../routeur";
@@ -82,6 +82,22 @@ export default function Connexion() {
   const [camera, setCamera] = useState(false);
   const [souci, setSouci] = useState<Souci | null>(null);
   const [enCours, setEnCours] = useState(false);
+  const [ent, setEnt] = useState<string | null>(null);
+
+  const adresse = depart?.etablissement?.url;
+  useEffect(() => {
+    setEnt(null);
+    if (!adresse) return;
+    let abandon = false;
+    // Sans réponse, le bouton mène à PRONOTE, qui renvoie lui-même vers l'ENT.
+    trouverEnt(depart!.etablissement!).then(trouve => { if (!abandon) setEnt(trouve); }, () => {});
+    return () => { abandon = true; };
+  }, [adresse]);
+
+  const copierLien = async () => {
+    const copie = await navigator.clipboard.writeText(pageAvecQr(depart!.etablissement!)).then(() => true, () => false);
+    dire(copie ? "Lien copié." : "Copie impossible. Reste appuyé sur le bouton bleu pour copier son lien.");
+  };
 
   const retenir = (nouveau: Depart) => {
     setDepart(nouveau);
@@ -168,10 +184,10 @@ export default function Connexion() {
         </p>
         <ol className="etapes">
           <li><div>
-            <h2>Connecte-toi</h2>
-            <p>C’est le vrai site (ENT, ÉduConnect…) : Sèchepas ne voit pas ton mot de passe.</p>
-            <a className="bouton" href={pageAvecQr(etablissement)} target="_blank" rel="noopener noreferrer">Me connecter <Icone nom="lien" taille={20} /></a>
-            <p>Dès que tu vois PRONOTE ou l’accueil de l’ENT, <strong>reviens ici</strong>.</p>
+            <h2>Connecte-toi{ent && " à ton ENT"}</h2>
+            <p>C’est le vrai site : Sèchepas ne voit pas ton mot de passe.</p>
+            <a className="bouton" href={ent ?? pageAvecQr(etablissement)} target="_blank" rel="noopener noreferrer">{ent ? `Ouvrir ${new URL(ent).host}` : "Me connecter"} <Icone nom="lien" taille={20} /></a>
+            <p>Dès que tu vois ton accueil, <strong>reviens ici</strong>. Déjà connecté ? Passe à la suite.</p>
           </div></li>
           <li><div>
             <h2>Affiche ton QR code</h2>
@@ -181,9 +197,15 @@ export default function Connexion() {
             <Repere />
             <p>Touche le petit QR code vert, tout en haut, à droite de ton nom. Zoome si c’est petit. Mets <strong>{code}</strong>, puis « Générer le QR Code ».</p>
             <details>
-              <summary>Je ne vois pas le petit QR code</summary>
-              <p>Si le haut de la page est tout vert, c’est la version téléphone : elle n’a pas de QR code. Reviens ici et rappuie sur « Ouvrir la page du QR code ».</p>
-              {estInstallee() && <p>On te redemande de te connecter à chaque fois ? Ouvre <strong>{location.host}</strong> dans {estApple() ? "Safari" : "ton navigateur"}, pas depuis l’icône de l’écran d’accueil, et recommence.</p>}
+              <summary>Ça ne marche pas</summary>
+              <h3>« Cette connexion n’est pas sécurisée », ou rien ne s’ouvre</h3>
+              <p>N’appuie pas sur Continuer. Ouvre {ent ? <strong>{new URL(ent).host}</strong> : "ton ENT"} dans {estApple() ? "Safari" : "ton navigateur"}. S’il ne s’ouvre pas non plus, c’est lui qui a un problème : réessaie plus tard.</p>
+              <h3>Le haut de la page est tout vert</h3>
+              <p>C’est la version téléphone, elle n’a pas de QR code. Reviens ici et rappuie sur « Ouvrir la page du QR code ».</p>
+              <h3>Toujours pareil</h3>
+              <p>Connecte-toi à l’ENT dans {estApple() ? "Safari" : "ton navigateur"}, puis colle ce lien dans la barre d’adresse.</p>
+              <button type="button" className="bouton discret" onClick={() => void copierLien()}>Copier le lien</button>
+              {estApple() && <p>Encore la page verte ? Dans Réglages, Apps, Safari, active « Version pour ordinateur » pour tous les sites, puis rouvre le lien. Tu pourras la couper après.</p>}
             </details>
           </div></li>
           <li><div>

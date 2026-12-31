@@ -411,6 +411,7 @@ dialog::backdrop { background: var(--voile); }
 .etroit summary { min-height: 2.75rem; align-content: center; font-weight: 600; }
 .etroit details .actions { margin-top: .75rem; }
 .etapes details p { margin-bottom: .75rem; }
+.etapes details h3 { margin: .75rem 0 .15rem; font-size: 1rem; font-weight: 700; }
 .viseur-camera { overflow: hidden; aspect-ratio: 1; max-width: 26rem; border-radius: 1rem; background: var(--nuit); box-shadow: 0 0 0 4px var(--jaune); }
 .viseur-camera video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .texte p { max-width: 65ch; }

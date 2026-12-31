@@ -12,7 +12,7 @@
  * console.log ici, même pour déboguer.
  */
 import { type Adresse, resoudreAdressePublique } from "./adresses.js";
-import { type Demande, lireDemande, TAILLE_MAX_DEMANDE } from "./demande.js";
+import { type Demande, FICHE, lireDemande, TAILLE_MAX_DEMANDE } from "./demande.js";
 import { envoyer, type Reponse } from "./envoi.js";
 import { type Carnet, creerLimite } from "./limite.js";
 
@@ -29,6 +29,17 @@ export interface Outils {
 
 const ENTETES = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 const TRACES_DE_PRONOTE = /pronote|index.{0,3}ducation|adresse IP|site n'est pas disponible|momentan/i;
+
+/** De la fiche d'un établissement, seule l'adresse de son ENT sert. Le reste s'arrête ici. */
+function lireEnt(contenu: string): string | null {
+  try {
+    const { espaces, CAS } = JSON.parse(contenu);
+    if (!Array.isArray(espaces)) return null;
+    return CAS?.actif === true && typeof CAS.casURL === "string" ? CAS.casURL : "";
+  } catch {
+    return null;
+  }
+}
 
 const refuser = (statut: number, code: CodeRelais) =>
   new Response(JSON.stringify({ erreur: code }), { status: statut, headers: ENTETES });
@@ -65,6 +76,11 @@ export function creerRelais(outils: Partial<Outils> = {}) {
       const adresse = await resoudre(demande.url.hostname);
       if (!adresse) return refuser(403, "adresse");
       const reponse = await transmettre(demande, adresse);
+      if (FICHE.test(demande.url.pathname)) {
+        const ent = lireEnt(reponse.contenu);
+        if (ent === null) return refuser(502, "pas-pronote");
+        return new Response(JSON.stringify({ statut: reponse.statut, contenu: ent }), { status: 200, headers: ENTETES });
+      }
       if (demande.methode === "GET" && !TRACES_DE_PRONOTE.test(reponse.contenu)) return refuser(502, "pas-pronote");
       return new Response(JSON.stringify(reponse), { status: 200, headers: ENTETES });
     } catch {

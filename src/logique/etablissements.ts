@@ -4,6 +4,7 @@
  * autour. Les deux sont publics et répondent directement au navigateur.
  */
 import { formatSchoolName } from "@/utils/format/formatSchoolName";
+import { customFetcher } from "@/utils/pronote/fetcher";
 
 export interface Commune { nom: string; codePostal: string; lat: number; lon: number }
 export interface Etablissement { nom: string; codePostal: string; url: string }
@@ -77,11 +78,25 @@ export function filtrer(liste: Etablissement[], recherche: string): Etablissemen
 /**
  * La version ordinateur de l'espace élève, la seule qui ait le QR code. Sans
  * « fd=1 », PRONOTE renvoie les téléphones vers sa version mobile. Si
- * l'établissement passe par un ENT, PRONOTE y envoie d'abord l'élève. Certains
- * ENT oublient alors cette adresse et ouvrent la version mobile : d'où les deux
- * boutons de l'écran de connexion, un pour se connecter, un pour revenir ici.
+ * l'établissement passe par un ENT, l'élève s'y connecte d'abord : enchaîner
+ * les deux d'un coup fait passer par trop de redirections, et certains
+ * téléphones finissent sur la version mobile ou sur un avertissement.
  */
 export const pageAvecQr = ({ url }: Etablissement) => `${url}/eleve.html?fd=1`;
+
+/** Où se connecter à l'ENT, toujours en HTTPS. `null` si l'établissement n'en a pas. */
+export function pageEnt(cas: string): string | null {
+  if (!URL.canParse(cas)) return null;
+  const url = new URL(cas);
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+  // Un portail (ent.…, www.…) a sa page d'accueil. Sinon, c'est un serveur de connexion seul.
+  return /^(ent|www)[.\d-]/.test(url.hostname) ? `https://${url.host}/` : `https://${url.host}${url.pathname.replace(/\/+$/, "")}/login`;
+}
+
+export async function trouverEnt({ url }: Etablissement): Promise<string | null> {
+  const { content } = await customFetcher({ url: new URL(`${url}/InfoMobileApp.json?id=0D264427-EEFC-4810-A9E9-346942A862A4`) });
+  return pageEnt(content);
+}
 
 /** Quatre chiffres différents, faciles à recopier. */
 export function creerCode(): string {

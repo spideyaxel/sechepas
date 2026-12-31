@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { generateMockGrades, generateMockHomeworks, generateMockPeriods, generateMockTimetable } from "../services/mock/data";
 import { type Course, CourseStatus, CourseType } from "../services/shared/timetable";
 import { grouper, urgence } from "../src/logique/devoirs";
-import { chercherCommunes, chercherEtablissements, creerCode, depuisAdresse, filtrer, pageAvecQr } from "../src/logique/etablissements";
+import { chercherCommunes, chercherEtablissements, creerCode, depuisAdresse, filtrer, pageAvecQr, pageEnt } from "../src/logique/etablissements";
 import { bornes, placer } from "../src/logique/grille";
 import { journeeAMontrer, phraseDuMoment } from "../src/logique/journee";
 import { dernieresNotes, periodeAMontrer, simuler } from "../src/logique/notes";
@@ -192,6 +192,13 @@ describe("choix de l'établissement", () => {
     expect(depuisAdresse(" https://0781234A.index-education.net/pronote/eleve.html?identifiant=abc ")?.url).toBe("https://0781234a.index-education.net/pronote");
     expect(depuisAdresse("https://ent.ecollege78.fr/")).toBeNull();
     expect(depuisAdresse("Versailles")).toBeNull();
+  });
+
+  it("mène à l'ENT, toujours en HTTPS", () => {
+    expect(pageEnt("https://ent.ecollege78.fr/cas")).toBe("https://ent.ecollege78.fr/");
+    expect(pageEnt("http://www.moncollege-ent.essonne.fr/cas")).toBe("https://www.moncollege-ent.essonne.fr/");
+    expect(pageEnt("https://cas.exemple.fr/cas/")).toBe("https://cas.exemple.fr/cas/login");
+    expect(["", "javascript:alert(1)", "https://a:b@ent.fr/cas"].map(pageEnt)).toEqual([null, null, null]);
   });
 
   it("propose un code de quatre chiffres différents", () => {
