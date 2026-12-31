@@ -18,6 +18,7 @@ const TRACES = {
   crayon: "M4 20v-4L16 4l4 4L8 20zM13 7l4 4",
   corbeille: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
   lien: "M13 5h6v6M19 5l-9 9M10 5H5v14h14v-5",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM13 14h3v3M20 13v4M13 20h3M19 20h2",
   sortir: "M10 4H4v16h6M9 12h11M16 8l4 4-4 4",
 } as const;
 

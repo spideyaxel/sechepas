@@ -306,6 +306,7 @@ select, input:not([type="checkbox"], [type="range"], [type="file"]), textarea {
 }
 select { width: auto; max-width: 100%; padding-right: .5rem; }
 textarea { resize: vertical; }
+::placeholder { color: var(--encre-douce); opacity: 1; }
 .notes { display: grid; gap: 2.5rem; margin-top: 1.25rem; }
 .generale { font-size: 1.125rem; }
 .generale strong { margin-right: .15em; font-size: 3.75rem; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
@@ -389,7 +390,26 @@ dialog::backdrop { background: var(--voile); }
 .empilees .bouton { flex: 1 1 14rem; }
 .etapes { counter-reset: etape; display: grid; gap: .9rem; margin-bottom: 1.25rem; }
 .etapes li { counter-increment: etape; display: grid; grid-template-columns: 2rem 1fr; }
-.etapes li::before { content: counter(etape); font-size: 1.3rem; font-weight: 800; line-height: 1.1; color: var(--action); }
+.etapes li::before { content: counter(etape); font-size: 1.3rem; font-weight: 800; line-height: 1.2; color: var(--action); }
+.etapes li > div { display: grid; justify-items: start; gap: .75rem; min-width: 0; }
+.etapes h2 { margin: 0; }
+.repere-qr { width: 100%; max-width: 24rem; height: auto; }
+.repere-qr text { fill: var(--encre); font-size: 15px; font-weight: 600; }
+.repere-qr path { fill: none; stroke-width: 2.4; }
+.repere-qr .papier { fill: var(--papier); }
+.repere-qr .cible { fill: var(--jaune); }
+.repere-qr .vert { stroke: #006b58; }
+.repere-qr .gris { stroke: var(--encre-douce); }
+.code-pronote { font-size: 2.75rem; font-weight: 800; line-height: 1.1; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.choisi { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--trait); }
+.choisi + .etapes { gap: 2rem; margin-top: 1.5rem; }
+.choix button { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 3.25rem; padding: .4rem .25rem; border-bottom: 1px solid var(--trait); }
+.choix button:hover { background: var(--papier); }
+.choix strong { font-weight: 600; }
+.choix small { color: var(--encre-douce); font-size: .875rem; white-space: nowrap; }
+.suite { margin: 1.5rem 0 1rem; }
+.etroit summary { min-height: 2.75rem; align-content: center; font-weight: 600; }
+.etroit details .actions { margin-top: .75rem; }
 .viseur-camera { overflow: hidden; aspect-ratio: 1; max-width: 26rem; border-radius: 1rem; background: var(--nuit); box-shadow: 0 0 0 4px var(--jaune); }
 .viseur-camera video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .texte p { max-width: 65ch; }

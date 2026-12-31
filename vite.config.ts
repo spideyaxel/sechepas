@@ -60,6 +60,7 @@ export default defineConfig({
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
+        importScripts: ["partage.js"],
       },
       manifest: {
         id: "/",
@@ -78,6 +79,12 @@ export default defineConfig({
           { src: "/icones/icone-512.png", sizes: "512x512", type: "image/png" },
           { src: "/icones/icone-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
+        share_target: {
+          action: "/partage",
+          method: "POST",
+          enctype: "multipart/form-data",
+          params: { files: [{ name: "image", accept: ["image/*"] }] },
+        },
         shortcuts: [
           { name: "Emploi du temps", url: "/cours" },
           { name: "Devoirs", url: "/devoirs" },

@@ -47,7 +47,7 @@ const EXPIREE = JSON.stringify({ Erreur: { Titre: "La page a expiré ! (3)" } })
 
 export class FauxPronote {
   static readonly BASE = "https://demo.index-education.net/pronote";
-  readonly pin = "1234";
+  pin = "1234";
   readonly appels: string[] = [];
   readonly faits = new Map<string, boolean>();
   /** Le jeton du QR code, puis celui de chaque appareil. Chacun ne sert qu'une fois. */

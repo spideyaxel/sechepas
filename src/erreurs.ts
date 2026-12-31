@@ -9,9 +9,9 @@ export interface Souci {
 
 // Pawnote nomme ses erreurs : on passe par le nom, qui survit à la minification.
 const PAR_NOM: Record<string, Souci> = {
-  BadCredentialsError: { titre: "PRONOTE ne reconnaît plus ce lien", aide: "Refais un QR code dans PRONOTE et scanne-le.", reconnexion: true },
-  AuthenticateError: { titre: "PRONOTE a refusé la connexion", aide: "Refais un QR code dans PRONOTE et scanne-le.", reconnexion: true },
-  IdentifiantsPerdus: { titre: "Le lien avec PRONOTE a disparu", aide: "Refais un QR code dans PRONOTE et scanne-le.", reconnexion: true },
+  BadCredentialsError: { titre: "PRONOTE ne reconnaît plus ce lien", aide: "Reconnecte-toi, ça prend une minute.", reconnexion: true },
+  AuthenticateError: { titre: "PRONOTE a refusé la connexion", aide: "Reconnecte-toi, ça prend une minute.", reconnexion: true },
+  IdentifiantsPerdus: { titre: "Le lien avec PRONOTE a disparu", aide: "Reconnecte-toi, ça prend une minute.", reconnexion: true },
   AccountDisabledError: { titre: "Ton compte PRONOTE est désactivé", aide: "Seul ton établissement peut le réactiver." },
   AccessDeniedError: { titre: "PRONOTE refuse l’accès", aide: "Ton établissement a peut-être fermé cet espace." },
   ReglageRequis: { titre: "PRONOTE veut d’abord un réglage", aide: "Ouvre PRONOTE, choisis le mot de passe ou la double authentification demandés, puis refais un QR code." },

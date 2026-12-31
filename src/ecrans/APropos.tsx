@@ -32,11 +32,14 @@ export function APropos() {
       </ul>
       <h2>Tes données</h2>
       <p>
-        Tout reste sur ton appareil : la clé donnée par PRONOTE, tes cours, tes notes, tes devoirs. Il n’y a ni base de données, ni statistiques, ni cookie.
+        Tout reste sur ton appareil : la clé donnée par PRONOTE, tes cours, tes notes, tes devoirs. Il n’y a ni base de données, ni statistiques, ni cookie.
       </p>
       <p>
         Un navigateur n’a pas le droit de parler directement à PRONOTE. Tes demandes passent donc par un relais, hébergé par Vercel à Paris.
         Il les voit passer, les transmet et n’en garde rien, pas même dans un journal. Comme tout hébergeur, Vercel voit ton adresse IP et l’heure de tes visites.
+      </p>
+      <p>
+        Pour trouver ton établissement, ton navigateur interroge deux annuaires publics : celui des communes de l’État et celui de PRONOTE. Ils reçoivent la ville tapée, rien d’autre sur toi.
       </p>
       <p>« Se déconnecter » efface tout de l’appareil.</p>
       <h2>Merci</h2>

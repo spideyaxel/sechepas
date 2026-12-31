@@ -1,8 +1,9 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { generateMockGrades, generateMockHomeworks, generateMockPeriods, generateMockTimetable } from "../services/mock/data";
 import { type Course, CourseStatus, CourseType } from "../services/shared/timetable";
 import { grouper, urgence } from "../src/logique/devoirs";
+import { chercherCommunes, chercherEtablissements, creerCode, depuisAdresse, filtrer, pageAvecQr } from "../src/logique/etablissements";
 import { bornes, placer } from "../src/logique/grille";
 import { journeeAMontrer, phraseDuMoment } from "../src/logique/journee";
 import { dernieresNotes, periodeAMontrer, simuler } from "../src/logique/notes";
@@ -151,4 +152,49 @@ it("reconnaît les matières de PRONOTE", () => {
   expect(getSubjectName("ANGLAIS LV1")).toBe("Anglais LV1");
   expect(getSubjectName("Sciences économiques et sociales")).toBe("Sciences économiques et sociales");
   expect(getSubjectName("ATELIER POTERIE")).toBe("ATELIER POTERIE");
+});
+
+describe("choix de l'établissement", () => {
+  const repondre = (corps: unknown) => {
+    const appel = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(corps)));
+    vi.stubGlobal("fetch", appel);
+    return appel;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("cherche la ville par nom ou par code postal, pas avant qu'il soit complet", async () => {
+    const appel = repondre([{ nom: "Versailles", centre: { coordinates: [2.12, 48.8] }, codesPostaux: ["78000"] }, { nom: "Sans centre" }]);
+    expect(await chercherCommunes("78")).toEqual([]);
+    expect(appel).not.toHaveBeenCalled();
+    expect(await chercherCommunes("versailles")).toEqual([{ nom: "Versailles", codePostal: "78000", lat: 48.8, lon: 2.12 }]);
+    await chercherCommunes("78000");
+    expect(appel.mock.calls.map(([url]) => new URL(url as string).search.split("&")[0])).toEqual(["?nom=versailles", "?codePostal=78000"]);
+  });
+
+  it("classe par distance et n'accepte que des adresses propres", async () => {
+    repondre([
+      { url: "https://loin.fr/pronote/", nomEtab: "LYCEE LOIN", lat: "49.5", long: "2.1", cp: "60000" },
+      { url: "http://pres.fr/pronote/eleve.html", nomEtab: "COLLEGE GEORGES BRASSENS", lat: "48.81", long: "2.12", cp: "78000" },
+      { url: "javascript:alert(1)", nomEtab: "PIEGE", lat: "48.8", long: "2.12", cp: "78000" },
+    ]);
+    const liste = await chercherEtablissements({ nom: "Versailles", codePostal: "78000", lat: 48.8, lon: 2.12 });
+    expect(liste).toEqual([
+      { nom: "Collège Georges Brassens", codePostal: "78000", url: "https://pres.fr/pronote" },
+      { nom: "Lycée Loin", codePostal: "60000", url: "https://loin.fr/pronote" },
+    ]);
+    expect(pageAvecQr(liste[0])).toBe("https://pres.fr/pronote/eleve.html?fd=1");
+    expect(filtrer(liste, "collège brassens")).toEqual([liste[0]]);
+    expect(filtrer(liste, " 60000 ")).toEqual([liste[1]]);
+    expect(filtrer(liste, "")).toEqual(liste);
+  });
+
+  it("accepte une adresse PRONOTE collée", () => {
+    expect(depuisAdresse(" https://0781234A.index-education.net/pronote/eleve.html?identifiant=abc ")?.url).toBe("https://0781234a.index-education.net/pronote");
+    expect(depuisAdresse("https://ent.ecollege78.fr/")).toBeNull();
+    expect(depuisAdresse("Versailles")).toBeNull();
+  });
+
+  it("propose un code de quatre chiffres différents", () => {
+    for (let i = 0; i < 200; i++) expect(new Set(creerCode().match(/^[1-9]{4}$/)?.[0]).size).toBe(4);
+  });
 });

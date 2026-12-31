@@ -22,6 +22,10 @@ const navigateur = await puppeteer.launch({
   args: ["--no-sandbox", "--lang=fr-FR"],
 });
 const soucis = [];
+const ANNUAIRE = [
+  { url: "https://autre.index-education.net/pronote/", nomEtab: "LYCEE LOIN D'ICI", lat: "48.7", long: "2.4", cp: "91000" },
+  { url: "https://demo.index-education.net/pronote", nomEtab: "COLLEGE JEAN MOULIN", lat: "48.80", long: "2.12", cp: "78000" },
+];
 let etape = "";
 
 async function ouvrir(options = {}) {
@@ -59,7 +63,7 @@ async function demo(nom, options) {
   await cliquer(page, "Essayer la démo");
   await attendre(page, "À rendre");
   await verifier(page, `${nom}-accueil`);
-  for (const [chemin, attendu] of [["cours", "Semaine du"], ["devoirs", "Ajouter un devoir"], ["notes", "moyenne générale"], ["reglages", "Apparence"], ["a-propos", "Papillon"], ["connexion", "Où trouver"]]) {
+  for (const [chemin, attendu] of [["cours", "Semaine du"], ["devoirs", "Ajouter un devoir"], ["notes", "moyenne générale"], ["reglages", "Apparence"], ["a-propos", "Papillon"], ["connexion", "Ta ville"]]) {
     await page.goto(`${SITE}/${chemin}`, { waitUntil: "networkidle0" });
     await attendre(page, attendu);
     await verifier(page, `${nom}-${chemin}`);
@@ -118,7 +122,7 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload({ waitUntil: "networkidle0" });
   await page.setOfflineMode(true);
-  for (const [chemin, attendu] of [["", "À rendre"], ["cours", "Semaine du"], ["notes", "moyenne générale"], ["connexion", "Où trouver"]]) {
+  for (const [chemin, attendu] of [["", "À rendre"], ["cours", "Semaine du"], ["notes", "moyenne générale"], ["connexion", "Ta ville"]]) {
     await page.goto(`${SITE}/${chemin}`, { waitUntil: "load" });
     await attendre(page, attendu);
     if (chemin === "") {
@@ -147,6 +151,9 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await page.setBypassServiceWorker(true);
   await page.setRequestInterception(true);
   page.on("request", requete => {
+    const json = corps => requete.respond({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(corps) });
+    if (requete.url().startsWith("https://geo.api.gouv.fr/")) return void json([{ nom: "Versailles", centre: { coordinates: [2.1191, 48.8039] }, codesPostaux: ["78000"] }]);
+    if (requete.url() === "https://www.index-education.com/swie/geoloc.php") return void json(ANNUAIRE);
     if (!requete.url().endsWith("/api/relais")) return void requete.continue();
     const { url, methode, corps } = JSON.parse(requete.postData());
     void requete.respond({ status: 200, contentType: "application/json", body: JSON.stringify(pronote.repondre({ url: new URL(url), methode, corps })) });
@@ -154,16 +161,34 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
 
   writeFileSync("captures/autre-qr.png", await QRCode.toBuffer("https://exemple.fr", { width: 400 }));
-  writeFileSync("captures/qr.png", await QRCode.toBuffer(pronote.qr(), { width: 700, margin: 3 }));
+
+  // Le parcours normal : ville, établissement, capture d'écran.
+  await page.type('input[type="search"]', "versailles");
+  await cliquer(page, "Versailles");
+  await attendre(page, "Collège Jean Moulin");
+  await verifier(page, "connexion-etablissement");
+  await page.type('input[type="search"]', "jean moulin");
+  await cliquer(page, "Collège Jean Moulin");
+  await attendre(page, "Ouvrir PRONOTE");
+  await verifier(page, "connexion-etapes");
+  await page.screenshot({ path: "captures/connexion-etapes-entier.png", fullPage: true });
+  assert.equal(await page.$eval("ol a", a => a.href), "https://demo.index-education.net/pronote/eleve.html?fd=1");
+  pronote.pin = await page.$eval(".code-pronote", code => code.textContent);
+  assert.match(pronote.pin, /^[1-9]{4}$/);
+  await page.reload({ waitUntil: "networkidle0" });
+  assert.equal(await page.$eval(".code-pronote", code => code.textContent), pronote.pin, "le code doit survivre à une fermeture");
+
   const champ = await page.$('input[type="file"]');
   await champ.uploadFile("captures/autre-qr.png");
   await attendre(page, "Ce n’est pas un QR code PRONOTE");
+  // Un autre code que celui proposé : Sèchepas le demande.
+  const propose = pronote.pin;
+  pronote.pin = "8064";
+  writeFileSync("captures/qr.png", await QRCode.toBuffer(pronote.qr(), { width: 700, margin: 3 }));
   await champ.uploadFile("captures/qr.png");
-  await attendre(page, "demo.index-education.net");
-  await verifier(page, "connexion-pin");
-  await page.type('[name="pin"]', "0000");
-  await page.click(".formulaire .bouton:last-child");
   await attendre(page, "Code ou QR code refusé");
+  assert.equal(await page.$eval('[name="pin"]', entree => entree.value), propose);
+  await verifier(page, "connexion-pin");
   await page.$eval('[name="pin"]', entree => { entree.value = ""; });
   await page.type('[name="pin"]', pronote.pin);
   await page.click(".formulaire .bouton:last-child");
@@ -181,9 +206,45 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
 
   pronote.jetons.clear();
   await page.reload({ waitUntil: "networkidle0" });
-  await attendre(page, "Refaire le QR code");
+  await attendre(page, "Reconnecter PRONOTE");
   await verifier(page, "pronote-lien-perdu");
   assert((await texte(page)).includes("Germinal"), "les anciennes données restent lisibles");
+  await page.close();
+}
+
+// --- Capture partagée depuis Android : le code proposé suffit, rien à taper
+{
+  etape = "partage";
+  const pronote = new FauxPronote(new Date(), false);
+  const page = await ouvrir({ erreursPermises: true });
+  await page.goto(SITE, { waitUntil: "networkidle0" });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
+  pronote.pin = "2738";
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const ouverture = indexedDB.open("sechepas");
+    ouverture.onerror = reject;
+    ouverture.onsuccess = () => {
+      const transaction = ouverture.result.transaction("donnees", "readwrite");
+      transaction.objectStore("donnees").put({ etablissement: { nom: "Test", codePostal: "", url: "https://demo.index-education.net/pronote" }, code: "2738" }, "connexion");
+      transaction.oncomplete = () => { ouverture.result.close(); resolve(); };
+    };
+  }));
+  const image = (await QRCode.toBuffer(pronote.qr(), { width: 700, margin: 3 })).toString("base64");
+  await page.evaluate(async base64 => {
+    const donnees = new FormData();
+    donnees.append("image", new File([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], "capture.png", { type: "image/png" }));
+    await fetch("/partage", { method: "POST", body: donnees });
+  }, image);
+  await page.setRequestInterception(true);
+  page.on("request", requete => {
+    if (!requete.url().endsWith("/api/relais")) return void requete.continue();
+    const { url, methode, corps } = JSON.parse(requete.postData());
+    void requete.respond({ status: 200, contentType: "application/json", body: JSON.stringify(pronote.repondre({ url: new URL(url), methode, corps })) });
+  });
+  await page.goto(`${SITE}/connexion?partage`, { waitUntil: "load" });
+  await attendre(page, "Salut Alex");
+  assert.deepEqual(await page.evaluate(async () => (await caches.keys()).includes("partage")), false, "la capture doit être effacée");
   await page.close();
 }
 

@@ -14,7 +14,7 @@
 - **Devoirs** : triés par urgence, à cocher (PRONOTE est prévenu), plus tes devoirs perso.
 - **Notes** : moyennes, évolution et simulateur « et si j'ai 14 au prochain contrôle ».
 - **Hors ligne** : tout ce qui a déjà été chargé reste lisible.
-- **Connexion** : QR code PRONOTE scanné ou importé en image, puis son code à 4 chiffres. Jamais de mot de passe.
+- **Connexion** : on choisit sa ville et son établissement, Sèchepas ouvre le vrai PRONOTE (ou l’ENT) à la page qui a le QR code, et on revient avec une capture d’écran. Jamais de mot de passe.
 
 ## Pourquoi une interface refaite
 
@@ -54,7 +54,7 @@ Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement,
 - **Rien n'est enregistré** : ni base, ni fichier, ni `console.log`. Les demandes passent dans le corps d'un `POST`, donc rien de personnel dans les adresses que Vercel peut journaliser. Le relais voit les messages passer : PRONOTE ne les chiffre pas toujours en plus du HTTPS.
 - **Seule trace** : au-delà de 20 demandes par minute, un compteur partagé entre instances (Runtime Cache de Vercel), rangé sous une empreinte de l'adresse IP. Il s'efface en une minute.
 - **Sur l'appareil** : IndexedDB. « Se déconnecter » efface tout, dans tous les onglets.
-- **CSP stricte** : aucun script, style ou appel extérieur. Le texte des devoirs n'est jamais inséré comme du HTML.
+- **CSP stricte** : aucun script ni style extérieur. Deux appels extérieurs permis, depuis le navigateur et sans rien de personnel : l’annuaire des communes (`geo.api.gouv.fr`) et celui des établissements PRONOTE (`index-education.com`). Le texte des devoirs n'est jamais inséré comme du HTML.
 
 ## Développer
 

@@ -42,7 +42,7 @@ export function Reglages() {
       </div>
       {confirmer && (
         <Dialogue titre={demo ? "Quitter la démo ?" : "Se déconnecter ?"} fermer={() => setConfirmer(false)}>
-          <p>Tout sera effacé de cet appareil : {demo ? "la démo et tes devoirs perso." : "la clé PRONOTE, tes cours, tes notes et tes devoirs perso. Pour revenir, il faudra un nouveau QR code."}</p>
+          <p>Tout sera effacé de cet appareil : {demo ? "la démo et tes devoirs perso." : "la clé PRONOTE, tes cours, tes notes et tes devoirs perso. Pour revenir, il faudra reconnecter PRONOTE."}</p>
           <div className="actions">
             <button type="button" className="bouton discret" onClick={() => setConfirmer(false)}>Annuler</button>
             <button type="button" className="bouton rouge" onClick={() => void deconnecter().then(() => aller("/"))}>{demo ? "Quitter la démo" : "Se déconnecter"}</button>

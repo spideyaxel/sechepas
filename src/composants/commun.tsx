@@ -51,7 +51,7 @@ export function Probleme() {
     <div className="probleme" role="alert">
       <p><strong>{souci.titre}.</strong> {souci.aide}</p>
       {souci.reconnexion
-        ? <a className="bouton" {...lien("/connexion")}>Refaire le QR code</a>
+        ? <a className="bouton" {...lien("/connexion")}>Reconnecter PRONOTE</a>
         : <button type="button" className="bouton discret" onClick={() => void synchroniser()}>Réessayer</button>}
     </div>
   );

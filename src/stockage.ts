@@ -43,6 +43,7 @@ export async function toutEffacer(): Promise<void> {
   (await ouvrir()).close();
   ouverture = null;
   indexedDB.deleteDatabase(NOM);
+  if ("caches" in globalThis) await caches.delete("partage");
   localStorage.clear();
   sessionStorage.clear();
 }
