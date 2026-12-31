@@ -60,7 +60,7 @@ export function ChoixEtablissement({ choisir }: { choisir: (etablissement: Etabl
           <button type="button" className="bouton discret" onClick={() => { setCommune(null); setListe(null); setNom(""); }}>Changer</button>
         </p>
         <label>Ton collège ou ton lycée
-          <input type="search" value={nom} onChange={evenement => setNom(evenement.target.value)} autoComplete="off" autoFocus placeholder="Son nom" />
+          <input type="search" value={nom} onChange={evenement => setNom(evenement.target.value)} autoComplete="off" placeholder="Son nom" />
         </label>
         <p className="cache" role="status">{trouves ? `${trouves.length} établissements` : "Recherche en cours"}</p>
         {trouves && trouves.length > 0 && (
