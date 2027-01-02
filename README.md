@@ -57,7 +57,7 @@ Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement,
 
 Les jetons PRONOTE ne quittent pas l'appareil, donc le serveur ne peut pas aller voir les notes. Il réveille les téléphones, et chacun fait son propre point (`src/sw.ts`, `src/point.ts`).
 
-- **Ce que le serveur garde** : l'adresse de livraison de l'abonné, sa clé de chiffrement publique, ses heures et une date de pause. Rien d'autre (`notifs/fiches.ts`). Tout tient dans le nom d'un fichier d'un Vercel Blob privé. « Couper les notifs » et « Se déconnecter » l'effacent ; une adresse où plus personne ne répond est effacée à la tournée suivante.
+- **Ce que le serveur garde** : l'adresse de livraison de l'abonné, sa clé de chiffrement publique, ses heures et une date de pause. Rien d'autre (`notifs/fiches.ts`). Tout tient dans le nom d'un fichier d'un Vercel Blob privé. « Couper les notifs », « Se déconnecter » et un lien PRONOTE rompu l'effacent ; une adresse où plus personne ne répond est effacée à la tournée suivante.
 - **Ses clés d'envoi** : fabriquées par la fonction à la première demande, rangées dans le même Blob. Elles ne sont ni dans le code, ni sur GitHub.
 - **Une notif à chaque réveil** : iOS et Chrome l'exigent. S'il n'y a rien de neuf, elle est muette et donne le prochain cours. Pendant les vacances, le téléphone demande lui-même une pause.
 - **Le jeton** : il ne sert qu'une fois et change à chaque connexion, et Safari coupe un service worker au bout de 10 secondes. Le nouveau est donc mis à l'abri dès qu'il arrive (`services/pronote/jeton.ts`), et passé 4,5 secondes le téléphone renonce plutôt que de commencer une connexion.

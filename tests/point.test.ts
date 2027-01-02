@@ -6,6 +6,7 @@ import { Pronote } from "../services/pronote";
 import type { Identifiants } from "../services/pronote/refresh";
 import { type Course, CourseType } from "../services/shared/timetable";
 import type { Donnees } from "../src/etat";
+import { accorder } from "../src/logique/abonnement";
 import { calculerReprise, JAMAIS, type Nouveaute, rediger, type Suivi } from "../src/logique/nouveautes";
 import { faireLePoint } from "../src/point";
 import { ecrire, ecrireSiConnecte, lire, toutEffacer } from "../src/stockage";
@@ -92,6 +93,24 @@ describe("le point du soir", () => {
     expect(await point()).toEqual({
       titre: "PRONOTE ne reconnaît plus ce lien", texte: "Ouvre Sèchepas pour refaire le lien. D’ici là, pas de notifs.", page: "/", discret: false, nonLus: 0, reprise: JAMAIS,
     });
+  });
+
+  it("fait oublier le téléphone au serveur tant que le lien est rompu", async () => {
+    const abonnement = { toJSON: () => ({ endpoint: "https://web.push.apple.com/a", keys: {} }) };
+    const registration = { pushManager: { getSubscription: async () => abonnement } } as unknown as ServiceWorkerRegistration;
+    const demandes: [string, unknown, unknown][] = [];
+    vi.stubGlobal("fetch", async (_adresse: string, { method, body }: { method: string; body: string }) => {
+      const { reglage, avant } = JSON.parse(body);
+      demandes.push([method, reglage, avant]);
+      return Response.json({ ok: true });
+    });
+    const [actif, coupe] = [{ heures: [18], reprise: "" }, { heures: [18], reprise: JAMAIS }];
+    await ecrire("notifs", actif);
+    await accorder(registration, { reprise: JAMAIS });
+    await accorder(registration, { reprise: JAMAIS });
+    await accorder(registration, { reprise: "" });
+    expect(demandes).toEqual([["DELETE", actif, undefined], ["PUT", actif, coupe]]);
+    expect(await lire("notifs")).toEqual(actif);
   });
 
   it("demande d'ouvrir l'appli quand PRONOTE veut un code PIN", async () => {

@@ -2,7 +2,7 @@
 import type { CodeNotifs } from "@/notifs";
 
 import { ecrireSiConnecte, lire } from "../stockage";
-import type { Avis } from "./nouveautes";
+import { type Avis, JAMAIS } from "./nouveautes";
 
 export interface Reglage {
   heures: number[];
@@ -67,7 +67,9 @@ export async function accorder(registration: ServiceWorkerRegistration, changeme
   if (JSON.stringify(reglage) === JSON.stringify(avant)) return avant;
   const abonnement = await registration.pushManager.getSubscription();
   if (!abonnement) return avant;
-  await demander("PUT", { abonnement: decrire(abonnement), reglage, avant });
+  // Plus aucun réveil prévu : le serveur n'a aucune raison de garder ce téléphone. Il le retrouvera à la reprise.
+  if (reglage.reprise === JAMAIS) await demander("DELETE", { abonnement: decrire(abonnement), reglage: avant });
+  else await demander("PUT", { abonnement: decrire(abonnement), reglage, avant });
   await ecrireSiConnecte({ notifs: reglage });
   return reglage;
 }
