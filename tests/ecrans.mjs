@@ -270,7 +270,16 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   // Un autre code que celui proposé : Sèchepas le demande.
   const propose = pronote.pin;
   pronote.pin = "8064";
-  writeFileSync("captures/qr.png", await QRCode.toBuffer(pronote.qr(), { width: 700, margin: 3 }));
+  // Une capture en version ordinateur : toute la page sur l'écran du téléphone, et un QR code minuscule au milieu.
+  const ecran = await page.browserContext().newPage();
+  await ecran.setViewport({ width: 1179, height: 2556 });
+  const dessin = (await QRCode.toBuffer(pronote.qr(), { width: 600, margin: 0 })).toString("base64");
+  await ecran.setContent(`<body style="margin:0;font:16px sans-serif">${"<p>Emploi du temps, cahier de textes, notes, compétences, vie scolaire, communication. Exercice 12 page 48.</p>".repeat(20)}
+    <div style="display:grid;place-items:center;gap:20px;padding:60px">Flashez ce QR Code avec l’application mobile<img width="216" src="data:image/png;base64,${dessin}"></div>
+    ${"<p>Emploi du temps, cahier de textes, notes, compétences, vie scolaire, communication. Exercice 12 page 48.</p>".repeat(20)}`);
+  await ecran.screenshot({ path: "captures/qr.png" });
+  await ecran.close();
+  await page.bringToFront();
   await champ.uploadFile("captures/qr.png");
   await attendre(page, "Code ou QR code refusé");
   assert.equal(await page.$eval('[name="pin"]', entree => entree.value), propose);
@@ -306,10 +315,15 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1");
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, "standalone", { value: true });
-    // Aucun de ces navigateurs n'existe ici : on ne suit pas leurs liens.
-    document.addEventListener("click", clic => { if (/^(touch|googlechromes)/.test(clic.target.closest("a")?.protocol)) clic.preventDefault(); }, true);
+    // Aucun de ces navigateurs n'existe ici : on ne suit pas leurs liens. Sans HTTPS, ils gardent l'adresse ordinaire.
+    document.addEventListener("click", clic => {
+      const lien = clic.target.closest("a");
+      if (lien && (/^(touch|googlechromes)/.test(lien.protocol) || lien.pathname.startsWith("/ordi/"))) clic.preventDefault();
+    }, true);
   });
   const adresse = "https://demo.index-education.net/pronote/eleve.html?fd=1";
+  const passage = `${new URL(SITE).origin}/ordi/demo`;
+  const copie = () => page.evaluate(() => navigator.clipboard.readText());
   await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
   await page.focus('input[type="search"]');
   await page.keyboard.sendCharacter(adresse);
@@ -323,19 +337,61 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await attendre(page, "Choisir ma capture");
   assert.equal(await page.$("dialog[open]"), null);
   const lienPronote = () => page.$$eval("a", liens => liens.find(({ textContent }) => textContent.startsWith("Rouvrir PRONOTE"))?.getAttribute("href"));
-  assert.equal(await lienPronote(), adresse.replace("https", "touch-https"));
+  assert.equal(await lienPronote(), passage.replace("https:", "touch-https:"), "Opera passe d'abord par la page qui demande la version ordi");
   await page.reload({ waitUntil: "networkidle0" });
   await attendre(page, "Rouvrir PRONOTE avec Opera");
+  await cliquer(page, "Revoir les 3 gestes");
+  await attendre(page, "« Afficher la version bureau »".replaceAll(" »", "\u00a0»").replaceAll("« ", "«\u00a0"));
+  await verifier(page, "connexion-gestes-iphone");
+  await page.goBack({ waitUntil: "networkidle0" }).catch(() => {});
+  await page.goto(`${SITE}/connexion`, { waitUntil: "networkidle0" });
+  await cliquer(page, "J’ai déjà ma capture");
 
   await cliquer(page, "Je suis bloqué");
+  await cliquer(page, "mais pas de QR code");
+  await attendre(page, "Encore vert");
+  await verifier(page, "connexion-vert-iphone");
+  await cliquer(page, "Copier le lien");
+  await attendre(page, "Lien copié");
+  assert.equal(await copie(), adresse, "sur la page verte, on colle directement l'adresse de PRONOTE");
   await cliquer(page, "Pas sécurisée");
   await verifier(page, "connexion-aide-iphone");
   await page.screenshot({ path: "captures/connexion-aide-iphone-entier.png", fullPage: true });
   await cliquer(page, "Choisir un navigateur");
   await cliquer(page, "copier le lien");
-  await attendre(page, "Lien copié");
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), adresse);
   await attendre(page, "Copier le lien de PRONOTE");
+  assert.equal(await copie(), passage);
+  await page.close();
+}
+
+// --- La page de passage : sur téléphone elle explique, en version ordinateur elle file vers PRONOTE
+{
+  etape = "version ordi";
+  const page = await ouvrir({ erreursPermises: true });
+  await page.setBypassServiceWorker(true);
+  let parti = null;
+  await page.setRequestInterception(true);
+  page.on("request", requete => {
+    if (new URL(requete.url()).origin === new URL(SITE).origin || requete.url().startsWith("data:")) return void requete.continue();
+    parti = { adresse: requete.url(), origine: requete.headers().referer };
+    void requete.abort();
+  });
+  await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1 OPT/5.9.0");
+  await page.goto(`${SITE}/ordi/demo`, { waitUntil: "networkidle0" });
+  await attendre(page, "Touche ⋮ en bas à droite");
+  await verifier(page, "version-ordi-telephone");
+  assert.equal(parti, null, "la version téléphone doit attendre");
+
+  await page.setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Safari/605.1.15 OPT/5.9.0");
+  await page.setViewport({ width: 980, height: 1850, deviceScaleFactor: 1, hasTouch: true });
+  await page.goto(`${SITE}/ordi/pronote.exemple.fr/pronote`, { waitUntil: "networkidle0" });
+  await attendre(page, "Ouvrir pronote.exemple.fr");
+  await verifier(page, "version-ordi-autre-serveur");
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  assert.equal(parti, null, "un serveur inconnu ne s'ouvre pas tout seul");
+  await page.goto(`${SITE}/ordi/demo`, { waitUntil: "domcontentloaded" });
+  await new Promise(resolve => setTimeout(resolve, 3000));
+  assert.deepEqual(parti, { adresse: "https://demo.index-education.net/pronote/eleve.html?fd=1", origine: `${new URL(SITE).origin}/` });
   await page.close();
 }
 

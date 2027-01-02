@@ -2,6 +2,8 @@
 .scene-dessin { position: relative; }
 .scene-dessin svg { width: 100%; height: auto; overflow: hidden; border-radius: 1.6rem 1.6rem 1.6rem .5rem; }
 .scene-dessin > button { position: absolute; right: .5rem; bottom: .5rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50% 50% 50% 14%; color: #fff; }
+/* À gauche quand le menu du navigateur, à droite, est le sujet du dessin. */
+.scene-dessin > button.gauche { right: auto; left: .5rem; }
 .scene-dessin > button svg { position: relative; width: 1.1rem; overflow: visible; border-radius: 0; }
 .scene-dessin > button::before { content: ""; position: absolute; inset: .4rem; border-radius: inherit; background: rgb(17 26 74 / 62%); }
 
@@ -29,6 +31,7 @@
 .sc-sur-bouton { fill: #fff; font: 700 14.5px "Onest", sans-serif; }
 .sc-sur-bouton.gros { font: 900 22px "Anybody", sans-serif; }
 .sc-boite { fill: #fff; }
+.sc-option { fill: #ffe53b; }
 .sc-ombre { fill: rgb(17 26 74 / 7%); }
 .sc-choix { fill: #111a4a; font: 700 14.5px "Onest", sans-serif; }
 .sc-vert { fill: #00705c; }

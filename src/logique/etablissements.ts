@@ -83,6 +83,27 @@ export function filtrer(liste: Etablissement[], recherche: string): Etablissemen
  */
 export const pageAvecQr = ({ url }: Etablissement) => `${url}/eleve.html?fd=1`;
 
+/**
+ * La page de passage, à ouvrir dans le navigateur avant PRONOTE : l'élève y
+ * demande la version ordinateur, et le navigateur la garde pour la suite. Tout
+ * tient dans une adresse courte : recharger une page dont l'adresse finit par
+ * « #quelque chose » ne la recharge pas vraiment partout.
+ */
+const HEBERGE = /^([a-z0-9-]+)\.index-education\.net\/pronote$/i;
+export const pageOrdi = ({ url }: Etablissement, origine = location.origin) => {
+  const cible = url.replace("https://", "");
+  return `${origine}/ordi/${HEBERGE.exec(cible)?.[1] ?? cible}`;
+};
+
+/** Retrouve l'établissement dans l'adresse de la page de passage. `sur` : c'est bien un serveur de PRONOTE, on peut y aller sans demander. */
+export function depuisPageOrdi(chemin: string): { etablissement: Etablissement; sur: boolean } | null {
+  const cible = chemin.replace(/^\/ordi\/?/, "");
+  const url = cible && nettoyer(`https://${/^[a-z0-9-]+$/i.test(cible) ? `${cible}.index-education.net/pronote` : cible}`);
+  if (!url) return null;
+  const { host } = new URL(url);
+  return { etablissement: { nom: host, codePostal: "", url }, sur: host.endsWith(".index-education.net") };
+}
+
 /** Quatre chiffres différents, faciles à recopier. */
 export function creerCode(): string {
   const chiffres = [..."123456789"];

@@ -14,6 +14,7 @@ import { lien, useChemin } from "./routeur";
 
 const Vitrine = lazy(() => import("./ecrans/Vitrine"));
 const Connexion = lazy(() => import("./ecrans/Connexion"));
+const Ordi = lazy(() => import("./ecrans/Ordi"));
 const APropos = lazy(() => import("./ecrans/APropos"));
 
 const ONGLETS: { chemin: string; nom: string; icone: NomIcone; Ecran: () => React.JSX.Element }[] = [
@@ -79,7 +80,7 @@ export function App() {
   const premier = useRef(true);
 
   const onglet = ONGLETS.find(autre => autre.chemin === chemin);
-  const titre = chemin === "/connexion" ? "Connecter PRONOTE" : chemin === "/a-propos" ? "À propos"
+  const titre = chemin === "/connexion" ? "Connecter PRONOTE" : chemin === "/a-propos" ? "À propos" : chemin.startsWith("/ordi") ? "Version ordi"
     : profil && onglet && chemin !== "/" ? onglet.nom : null;
 
   useEffect(() => {
@@ -100,6 +101,7 @@ export function App() {
   let contenu;
   if (chemin === "/a-propos") contenu = <Suspense><APropos /></Suspense>;
   else if (chemin === "/connexion") contenu = <Suspense><Connexion /></Suspense>;
+  else if (chemin.startsWith("/ordi")) contenu = <Suspense><Ordi /></Suspense>;
   else if (!profil) contenu = <Suspense><Vitrine /></Suspense>;
   else {
     const Ecran = onglet?.Ecran ?? Aujourdhui;

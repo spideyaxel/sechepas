@@ -1,14 +1,16 @@
+import QRCode from "qrcode";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { generateMockGrades, generateMockHomeworks, generateMockPeriods, generateMockTimetable } from "../services/mock/data";
 import { type Course, CourseStatus, CourseType } from "../services/shared/timetable";
 import { grouper, urgence } from "../src/logique/devoirs";
-import { chercherCommunes, chercherEtablissements, creerCode, depuisAdresse, filtrer, pageAvecQr } from "../src/logique/etablissements";
+import { chercherCommunes, chercherEtablissements, creerCode, depuisAdresse, depuisPageOrdi, filtrer, pageAvecQr, pageOrdi } from "../src/logique/etablissements";
 import { tracer } from "../src/logique/courbe";
 import { composer } from "../src/logique/etirement";
 import { bornes, placer } from "../src/logique/grille";
 import { bilanDuJour, journeeAMontrer, phraseDuMoment } from "../src/logique/journee";
-import { NAVIGATEURS } from "../src/logique/navigateurs";
+import { trouverZone } from "../src/logique/lecteurQr";
+import { gesteOrdi, navigateurActuel, NAVIGATEURS } from "../src/logique/navigateurs";
 import { dernieresNotes, periodeAMontrer, simuler } from "../src/logique/notes";
 import { ajouterJours, cleJour, depuisCle, dire as direDate, duree, joursEntre, jourRelatif, lundiDe } from "../utils/dates";
 import { formatHTML } from "../utils/format/html";
@@ -249,6 +251,48 @@ describe("choix de l'établissement", () => {
       edge: `microsoft-edge-https${suite}`,
       duckduckgo: `ddgQuickLink://${adresse}`,
     });
+  });
+
+  it("range l'établissement dans une adresse courte, et n'y va tout seul que chez PRONOTE", () => {
+    const aller = (url: string) => {
+      const page = pageOrdi({ nom: "", codePostal: "", url }, "https://sechepas.fr");
+      const retour = depuisPageOrdi(new URL(page).pathname);
+      return [page, retour?.etablissement.url === url, retour?.sur];
+    };
+    expect(aller("https://0781234a.index-education.net/pronote")).toEqual(["https://sechepas.fr/ordi/0781234a", true, true]);
+    expect(aller("https://pronote.lycee.fr:8443/espace/pronote")).toEqual(["https://sechepas.fr/ordi/pronote.lycee.fr:8443/espace/pronote", true, false]);
+    for (const piege of ["/ordi", "/ordi/", "/ordi/moi:mdp@pres.fr/", "/ordi/index-education.net.pres.fr/pronote", "/ordi/pres.fr/.index-education.net"]) {
+      expect(depuisPageOrdi(piege)?.sur ?? false).toBe(false);
+    }
+  });
+
+  it("reconnaît le navigateur d'un iPhone et parle avec ses mots", () => {
+    const iphone = (fin: string) => navigateurActuel(`Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${fin}`);
+    expect([
+      iphone("Version/26.1 Mobile/15E148 Safari/604.1"), iphone("CriOS/142.0.7444.77 Mobile/15E148 Safari/604.1"),
+      iphone("Version/18.7 Mobile/15E148 Safari/604.1 OPT/5.9.0"), iphone("FxiOS/145.0 Mobile/15E148 Safari/605.1.15"),
+      iphone("Version/18.0 EdgiOS/142.0.3595.65 Mobile/15E148 Safari/605.1.15"), iphone("Version/18.7 Mobile/15E148 DuckDuckGo/7 Safari/605.1.15"),
+      iphone("Mobile/15E148 Instagram 400.0"), navigateurActuel("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15"),
+    ]).toEqual(["safari", "chrome", "opera", "firefox", "edge", "duckduckgo", "autre", "autre"]);
+    expect(gesteOrdi("opera").ligne).toBe("Afficher la version bureau");
+    expect([gesteOrdi("safari").parSite, gesteOrdi("opera").parSite, gesteOrdi(undefined, false).menu]).toEqual([true, undefined, "⋮"]);
+  });
+
+  it("trouve un QR code minuscule au milieu d'une page", () => {
+    const [largeur, hauteur, pas, x0, y0] = [820, 1700, 3, 310, 640];
+    const { modules } = QRCode.create("x".repeat(280), { errorCorrectionLevel: "L" });
+    const data = new Uint8ClampedArray(largeur * hauteur * 4).fill(255);
+    const noircir = (x: number, y: number) => data.fill(0, (y * largeur + x) * 4, (y * largeur + x) * 4 + 3);
+    for (let y = 0; y < modules.size * pas; y++) {
+      for (let x = 0; x < modules.size * pas; x++) if (modules.get(Math.floor(y / pas), Math.floor(x / pas))) noircir(x0 + x, y0 + y);
+    }
+    // Des lignes de texte tout autour : de petits traits, avec du vide entre elles.
+    for (let y = 60; y < hauteur; y += 34) for (let x = 20; x < 800; x++) if (x % 7 < 3 && (y < 560 || y > 900)) for (let h = 0; h < 11; h++) noircir(x, y + h);
+    const zone = trouverZone({ data, width: largeur, height: hauteur } as ImageData)!;
+    const cote = modules.size * pas;
+    expect(Math.abs(zone.x + zone.cote / 2 - (x0 + cote / 2))).toBeLessThan(cote * .25);
+    expect(Math.abs(zone.y + zone.cote / 2 - (y0 + cote / 2))).toBeLessThan(cote * .25);
+    expect(trouverZone({ data: new Uint8ClampedArray(largeur * hauteur * 4).fill(255), width: largeur, height: hauteur } as ImageData)).toBeNull();
   });
 
   it("propose un code de quatre chiffres différents", () => {

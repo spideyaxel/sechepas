@@ -7,14 +7,14 @@ import { Dialogue } from "./Dialogue";
  * que rien ne s'est ouvert, pour pouvoir en essayer un autre.
  */
 export function ChoixNavigateur({ adresse, choisir, copier, fermer }: {
-  adresse: string; choisir: (navigateur: Navigateur) => void; copier: () => void; fermer: () => void;
+  adresse: (navigateur: Navigateur) => string; choisir: (navigateur: Navigateur) => void; copier: () => void; fermer: () => void;
 }) {
   return (
     <Dialogue titre="Avec quel navigateur ?" fermer={fermer}>
       <p>Prends celui où ton ENT marche d’habitude. Tu y es sûrement déjà connecté.</p>
       <div className="navigateurs">
         {NAVIGATEURS.map(({ id, nom, vers }, i) => (
-          <a key={id} className="entre" style={rang(i)} href={vers(adresse)} onClick={() => choisir(id)}>
+          <a key={id} className="entre" style={rang(i)} href={vers(adresse(id))} onClick={() => choisir(id)}>
             <span className="titre" aria-hidden="true">{nom[0]}</span> {nom}
           </a>
         ))}

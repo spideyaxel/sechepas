@@ -56,6 +56,14 @@ Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement,
 - **Sur l'appareil** : IndexedDB. « Se déconnecter » efface tout, dans tous les onglets.
 - **CSP stricte** : aucun script ni style extérieur. Deux appels extérieurs permis, depuis le navigateur et sans rien de personnel : l’annuaire des communes (`geo.api.gouv.fr`) et celui des établissements PRONOTE (`index-education.com`). Le texte des devoirs n'est jamais inséré comme du HTML.
 
+### Le QR code sur un téléphone
+
+PRONOTE ne montre son QR code que dans sa version ordinateur. Un téléphone est envoyé vers la version verte (`mobile.eleve.html`), qui ne l'a nulle part. Trois choses permettent d'y arriver quand même :
+
+- **L'adresse** : `eleve.html?fd=1` demande la version ordinateur. Vérifié sur le serveur de démonstration. Avec un ENT entre les deux, on n'est pas sûr que `fd=1` survive au détour.
+- **La page de passage** (`/ordi/<établissement>`, `src/ecrans/Ordi.tsx`) : Chrome, Opera, Edge et DuckDuckGo gardent la version ordinateur pour tout l'onglet. L'élève la demande donc sur une page à nous, avant PRONOTE ; elle se recharge, le remarque et file vers PRONOTE. Le navigateur se présente alors comme un ordinateur jusqu'au bout. Elle ne part toute seule que vers `*.index-education.net` ; pour un autre serveur, elle affiche son nom et attend un appui. Safari et Firefox retiennent ce choix site par site : ils vont droit à PRONOTE.
+- **La lecture** : en version ordinateur, le QR code est minuscule sur la capture. `src/logique/lecteurQr.ts` le repère, recadre et agrandit avant de le lire.
+
 ## Encre fraîche
 
 « Sèche pas » : l'encre ne sèche jamais. Tout le dessin part de là.

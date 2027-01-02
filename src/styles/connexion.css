@@ -2,6 +2,7 @@
 .connexion { min-height: 100dvh; }
 .connexion .barre { justify-content: flex-start; }
 .connexion .avant { display: flex; align-items: center; gap: .3rem; margin-left: -.8rem; }
+.connexion .avant > .salut:first-child { margin-left: .8rem; }
 .connexion .contenu { max-width: 46rem; margin-inline: auto; padding-bottom: calc(env(safe-area-inset-bottom) + 3rem); }
 .pile { display: grid; gap: 1.1rem; align-content: start; }
 .connexion .contenu > .bouton { justify-self: start; }
@@ -42,12 +43,21 @@
 :root[data-theme="sombre"] .vues button[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--jaune); }
 .vignette { display: block; overflow: hidden; border-radius: 1.2rem 1.2rem 1.2rem .35rem; background: var(--creux); }
 .vignette svg { width: 100%; height: auto; }
-.vignette .sc-retour { display: none; }
+.vignette .sc-dessus { display: none; }
 .vignette.ordi { display: grid; place-items: center; aspect-ratio: 320 / 230; background: #2a3cff; color: #fff; }
 .vignette.ordi svg { width: 3.2rem; }
 .solution { padding: .8rem .8rem 1.3rem; }
 .solution > :not(.scene-dessin, .bouton, .viseur-camera) { padding-inline: .4rem; }
 .solution h3 { font-size: 1.35rem; }
+
+.etapes { display: grid; gap: .7rem; counter-reset: etape; }
+.etapes li { display: grid; grid-template-columns: auto 1fr; gap: .7rem; align-items: start; counter-increment: etape; }
+.etapes li::before { content: counter(etape); display: grid; place-items: center; width: 1.7rem; height: 1.7rem; margin-top: -.1rem; border-radius: 50% 50% 50% 12%; background: var(--bleu); color: #fff; font-weight: 800; font-size: .95rem; }
+
+.passage { display: grid; place-content: center; justify-items: center; gap: .8em; min-height: 100dvh; padding: 2em 1.2em; background: var(--bleu); color: #fff; font-size: max(1.05rem, min(4.5vw, 3vh)); text-align: center; text-wrap: balance; }
+.passage .titre { font-size: 2.1em; line-height: 1.05; }
+.passage p { max-width: 24em; }
+.passage .bouton { min-height: 3.2em; margin-top: .6em; padding: .7em 1.5em; font-size: 1.05em; }
 
 .navigateurs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-block: 1.1rem .9rem; }
 .navigateurs a { display: flex; align-items: center; gap: .7rem; min-height: 4rem; padding: .5rem .7rem; border-radius: var(--goutte-petite); background: var(--creux); color: var(--encre); font-weight: 700; text-decoration: none; transition: transform .45s var(--ressort), background .2s; }

@@ -18,9 +18,9 @@ import type { Souci } from "../erreurs";
 import { connecter, dire } from "../etat";
 import { Icone } from "../icones";
 import { estApple, estInstallee } from "../installation";
-import { creerCode, type Etablissement, pageAvecQr } from "../logique/etablissements";
+import { creerCode, type Etablissement, pageAvecQr, pageOrdi } from "../logique/etablissements";
 import { lireCamera, lireImage } from "../logique/lecteurQr";
-import { type Navigateur, NAVIGATEURS } from "../logique/navigateurs";
+import { gesteOrdi, type Navigateur, navigateurActuel, NAVIGATEURS } from "../logique/navigateurs";
 import { prendrePartage } from "../logique/partage";
 import { aller, lien } from "../routeur";
 import { ecrire, lire } from "../stockage";
@@ -82,18 +82,19 @@ interface Depart {
 }
 
 /** Ce que l'élève peut voir en arrivant dans PRONOTE, et quoi faire dans chaque cas. */
-const VUES: { nom: NomScene | "ordi"; vu: string; titre: (apple: boolean) => string; texte: (apple: boolean, code: string) => string }[] = [
+interface Situation { apple: boolean; code: string; geste: ReturnType<typeof gesteOrdi> }
+const VUES: { nom: Exclude<NomScene, "ordi"> | "ordinateur"; vu: string; titre: (apple: boolean) => string; texte: (situation: Situation) => string }[] = [
   {
     nom: "qr", vu: "Un petit QR code vert", titre: () => "Parfait, touche-le",
-    texte: (_, code) => `Mets ${code}, puis « Générer le QR Code ». Fais une capture d’écran et reviens ici.`,
+    texte: ({ code }) => `Trop petit ? Écarte deux doigts pour zoomer. Mets ${code}, puis « Générer le QR Code ». Fais une capture d’écran et reviens ici.`,
   },
   {
     nom: "verte", vu: "Du vert, mais pas de QR code", titre: () => "C’est la version téléphone",
-    texte: () => "Elle n’a jamais le QR code, même en « version ordinateur ». Rouvre PRONOTE d’ici, dans le même navigateur : tu es déjà connecté, et le QR code sera là.",
+    texte: ({ geste: { menu, ligne } }) => `Elle n’a jamais le QR code. Sur cette page verte, touche ${menu}, puis « ${ligne} ». Ça reste vert, c’est normal : reviens ici et rouvre PRONOTE.`,
   },
   {
     nom: "securise", vu: "« Pas sécurisée », ou rien", titre: apple => apple ? "Change de navigateur" : "L’ENT ne répond pas",
-    texte: apple => apple
+    texte: ({ apple }) => apple
       ? "Certains ENT refusent Safari quand il cache ton adresse IP. Ouvre PRONOTE avec Chrome, Opera ou Firefox, et connecte-toi là-bas."
       : "Coupe ton VPN si tu en as un, puis réessaie. Toujours rien ? Copie le lien et ouvre-le dans un autre navigateur.",
   },
@@ -102,8 +103,8 @@ const VUES: { nom: NomScene | "ordi"; vu: string; titre: (apple: boolean) => str
     texte: () => "Tu es connecté. Rouvre PRONOTE d’ici : cette fois, tu arriveras au bon endroit.",
   },
   {
-    nom: "ordi", vu: "Rien, mais j’ai un ordi", titre: () => "Encore plus simple",
-    texte: (_, code) => `Sur l’ordi, ouvre PRONOTE et clique sur le petit QR code vert, à droite de ton nom. Mets ${code}, puis scanne le grand QR code ici.`,
+    nom: "ordinateur", vu: "Rien, mais j’ai un ordi", titre: () => "Encore plus simple",
+    texte: ({ code }) => `Sur l’ordi, ouvre PRONOTE et clique sur le petit QR code vert, à droite de ton nom. Mets ${code}, puis scanne le grand QR code ici.`,
   },
 ];
 
@@ -144,8 +145,14 @@ export default function Connexion() {
     const { signal } = attente.current = new AbortController();
     document.addEventListener("visibilitychange", () => partir(navigateur), { once: true, signal });
   };
-  const copier = async (navigateur?: Navigateur) => {
-    const copie = await navigator.clipboard.writeText(pageAvecQr(depart!.etablissement!)).then(() => true, () => false);
+  /**
+   * Où envoyer ce navigateur. Sur iPhone, s'il garde la version ordinateur d'un
+   * site à l'autre, on la lui fait d'abord demander sur notre page de passage.
+   */
+  const adresse = (navigateur: Navigateur) =>
+    (apple && !gesteOrdi(navigateur).parSite ? pageOrdi : pageAvecQr)(depart!.etablissement!);
+  const copier = async (lien: string, navigateur?: Navigateur) => {
+    const copie = await navigator.clipboard.writeText(lien).then(() => true, () => false);
     if (copie) partir(navigateur);
     else setChoixNavigateur(false);
     dire(copie ? "Lien copié. Colle-le dans l’adresse de ton navigateur." : "Copie impossible sur ce téléphone.");
@@ -206,17 +213,20 @@ export default function Connexion() {
     </button>
   );
   // L'appli installée sur iPhone ouvre ses liens dans une fenêtre Safari à part. Mieux vaut le navigateur de l'élève.
-  const choisi = apple && etablissement && depart.navigateur;
+  const choisi = apple && etablissement ? depart.navigateur : undefined;
   const aChoisir = apple && (choisi || estInstallee());
+  const navigateur = choisi ?? (aChoisir ? undefined : navigateurActuel());
+  const geste = gesteOrdi(navigateur, apple);
+  const dessin = { code, apple, safari: apple && navigateur === "safari", menu: geste.ligne };
   const ouvrir = (libelle: string, className: string) => {
     if (!etablissement) return null;
-    if (choisi === "autre") return <button type="button" className={`bouton ${className}`} onClick={() => void copier("autre")}><Icone nom="copier" taille={20} /> Copier le lien de PRONOTE</button>;
-    const navigateur = NAVIGATEURS.find(({ id }) => id === choisi);
-    if (navigateur) return <a className={`bouton ${className}`} href={navigateur.vers(pageAvecQr(etablissement))} onClick={() => guetter(navigateur.id)}>{libelle} avec {navigateur.nom}</a>;
+    if (choisi === "autre") return <button type="button" className={`bouton ${className}`} onClick={() => void copier(adresse("autre"), "autre")}><Icone nom="copier" taille={20} /> Copier le lien de PRONOTE</button>;
+    const appli = NAVIGATEURS.find(({ id }) => id === choisi);
+    if (appli) return <a className={`bouton ${className}`} href={appli.vers(adresse(appli.id))} onClick={() => guetter(appli.id)}>{libelle} avec {appli.nom}</a>;
     if (aChoisir) return <button type="button" className={`bouton ${className}`} onClick={() => setChoixNavigateur(true)}>{libelle} <Icone nom="lien" taille={20} /></button>;
     return (
       // « origin » : certains ENT refusent une visite qui n'annonce pas d'où elle vient.
-      <a className={`bouton ${className}`} href={pageAvecQr(etablissement)} target="_blank" rel="noopener" referrerPolicy="origin" onClick={() => setTimeout(partir, 700)}>
+      <a className={`bouton ${className}`} href={adresse(navigateurActuel())} target="_blank" rel="noopener" referrerPolicy="origin" onClick={() => setTimeout(partir, 700)}>
         {libelle} <Icone nom="lien" taille={20} />
       </a>
     );
@@ -265,8 +275,10 @@ export default function Connexion() {
     );
   } else if (!parti) {
     const gestes: { nom: NomScene; titre: string; texte: string; legende: string }[] = [
-      { nom: "connexion", titre: "Connecte-toi", texte: "Comme d’habitude (ENT, ÉduConnect…). C’est le vrai site : Sèchepas ne voit pas ton mot de passe.", legende: "Sur la page de ton ENT, tu entres ton identifiant et ton mot de passe, puis tu te connectes." },
-      { nom: "qr", titre: "Touche le petit QR code vert", texte: "Tout en haut, à droite de ton nom. Mets ton code, puis « Générer le QR Code ».", legende: "En haut de PRONOTE, à droite de ton nom, tu touches le petit QR code vert. Tu entres ton code, et un grand QR code s’affiche." },
+      apple && navigateur && !geste.parSite
+        ? { nom: "ordi", titre: "Passe en version ordi", texte: `Une page bleue s’ouvre d’abord : touche ${geste.menu}, puis « ${geste.ligne} ». Ensuite, connecte-toi comme d’habitude. Sèchepas ne voit pas ton mot de passe.`, legende: `Sur la page bleue, tu touches ${geste.menu}, puis « ${geste.ligne} ». PRONOTE s’ouvre comme sur un ordinateur.` }
+        : { nom: "connexion", titre: "Connecte-toi", texte: `${apple && !navigateur ? "Si une page bleue s’ouvre d’abord, suis-la. Puis connecte-toi comme" : "Comme"} d’habitude (ENT, ÉduConnect…). C’est le vrai site : Sèchepas ne voit pas ton mot de passe.`, legende: "Sur la page de ton ENT, tu entres ton identifiant et ton mot de passe, puis tu te connectes." },
+      { nom: "qr", titre: "Touche le petit QR code vert", texte: `Tout en haut, à droite de ton nom. ${apple ? "Trop petit ? Écarte deux doigts pour zoomer. " : ""}Mets ton code, puis « Générer le QR Code ».`, legende: "En haut de PRONOTE, à droite de ton nom, tu touches le petit QR code vert. Tu entres ton code, et un grand QR code s’affiche." },
       { nom: "capture", titre: "Fais une capture d’écran", texte: "Avec le grand QR code dessus. Puis reviens ici.", legende: "Tu appuies sur les deux boutons du téléphone en même temps pour prendre une capture d’écran du QR code." },
     ];
     entete = { etape: "Étape 2 sur 3", lignes: ["3 gestes", "dans PRONOTE"], niveau: .55, humeur: "clin", phrase: "Regarde d’abord, puis lance-toi.", retour: () => { setSouci(null); retenir({ ...depart, etablissement: null }); } };
@@ -280,7 +292,7 @@ export default function Connexion() {
         <ol className="gestes">
           {gestes.map(({ nom, titre, texte, legende }, i) => (
             <li key={nom} className="carte entre" style={rang(i)}>
-              <Scene nom={nom} legende={legende} code={code} apple={apple} />
+              <Scene nom={nom} legende={legende} {...dessin} />
               <h2>{titre}</h2>
               <p>{texte}</p>
             </li>
@@ -313,25 +325,31 @@ export default function Connexion() {
             <div className="vues" role="group" aria-labelledby="titre-blocage">
               {VUES.map(({ nom, vu }, i) => (
                 <button type="button" key={nom} className="entre" style={rang(i)} aria-pressed={vue === nom} onClick={() => { setVue(nom); setCamera(false); }}>
-                  {nom === "ordi" ? <span className="vignette ordi"><Icone nom="ordi" taille={44} /></span> : <Vignette nom={nom} apple={apple} />}
+                  {nom === "ordinateur" ? <span className="vignette ordi"><Icone nom="ordi" taille={44} /></span> : <Vignette nom={nom} apple={apple} />}
                   <span>{vu}</span>
                 </button>
               ))}
             </div>
             {choisie && (
               <div key={choisie.nom} ref={solution} className="carte pile solution entre" role="status">
-                {choisie.nom !== "ordi" && <Scene nom={choisie.nom} legende={choisie.texte(apple, code)} code={code} apple={apple} />}
+                {choisie.nom !== "ordinateur" && <Scene nom={choisie.nom} legende={choisie.texte({ apple, code, geste })} {...dessin} />}
                 <h3>{choisie.titre(apple)}</h3>
-                <p>{choisie.texte(apple, code)}</p>
-                {choisie.nom === "ordi" && <>{viseur}{boutonCamera}</>}
+                <p>{choisie.texte({ apple, code, geste })}</p>
+                {choisie.nom === "ordinateur" && <>{viseur}{boutonCamera}</>}
                 {choisie.nom === "securise" && apple && (
                   <>
                     <button type="button" className="bouton" onClick={() => setChoixNavigateur(true)}>Choisir un navigateur</button>
                     <p className="aide">Tu n’as que Safari ? Touche le bouton Menu de la page, à gauche de l’adresse, puis « Afficher l’adresse IP ».</p>
                   </>
                 )}
-                {choisie.nom === "securise" && !apple && <button type="button" className="bouton" onClick={() => void copier()}><Icone nom="copier" taille={20} /> Copier le lien</button>}
+                {choisie.nom === "securise" && !apple && <button type="button" className="bouton" onClick={() => void copier(pageAvecQr(etablissement))}><Icone nom="copier" taille={20} /> Copier le lien</button>}
                 {["qr", "verte", "ent"].includes(choisie.nom) && <>{ouvrir("Rouvrir PRONOTE", "")}{changer}</>}
+                {choisie.nom === "verte" && (
+                  <>
+                    <p className="aide">Encore vert ? Copie ce lien, puis colle-le dans l’adresse de la page verte, à la place de l’ancien.</p>
+                    <button type="button" className="bouton discret" onClick={() => void copier(pageAvecQr(etablissement), navigateur)}><Icone nom="copier" taille={20} /> Copier le lien</button>
+                  </>
+                )}
               </div>
             )}
           </section>
@@ -362,7 +380,7 @@ export default function Connexion() {
           {contenu}
         </div>
       </main>
-      {choixNavigateur && etablissement && <ChoixNavigateur adresse={pageAvecQr(etablissement)} choisir={guetter} copier={() => void copier("autre")} fermer={() => setChoixNavigateur(false)} />}
+      {choixNavigateur && etablissement && <ChoixNavigateur adresse={adresse} choisir={guetter} copier={() => void copier(adresse("autre"), "autre")} fermer={() => setChoixNavigateur(false)} />}
       {film && <Film nom="connexion" titre="La connexion en vidéo" fermer={() => setFilm(false)} />}
     </div>
   );

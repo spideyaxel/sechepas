@@ -86,18 +86,21 @@ const Boite = ({ x, y, l, h }: { x: number; y: number; l: number; h: number }) =
 );
 
 /** La page d'un navigateur de téléphone. Sur iPhone la barre est en bas, sur Android en haut. */
-function Fenetre({ children, adresse, apple }: { children: ReactNode; adresse: string; apple: boolean }) {
+function Fenetre({ children, adresse, puis, apple, safari = apple }: { children: ReactNode; adresse: string; puis?: { adresse: string; a: number }; apple: boolean; safari?: boolean }) {
+  const largeur = safari ? 292 : 258;
+  const ecrire = { className: "sc-adresse", x: apple ? 14 + largeur / 2 : 34, y: apple ? 25.5 : 24.5, textAnchor: apple ? "middle" : "start" } as const;
   return (
     <>
       <rect className="sc-page" width={320} height={230} rx={22} />
       <g transform={apple ? undefined : "translate(0 40)"}>{children}</g>
       <g transform={`translate(0 ${apple ? 188 : 0})`}>
         <path className="sc-barre" d={apple ? "M0 0h320v20a22 22 0 0 1-22 22H22A22 22 0 0 1 0 20Z" : "M22 0h276a22 22 0 0 1 22 22v18H0V22A22 22 0 0 1 22 0Z"} />
-        <rect className="sc-champ" x={14} y={apple ? 7 : 6} width={apple ? 292 : 258} height={28} rx={14} />
-        <text className="sc-adresse" x={apple ? 160 : 34} y={apple ? 25.5 : 24.5} textAnchor={apple ? "middle" : "start"}>{adresse}</text>
-        {apple
+        <rect className="sc-champ" x={14} y={apple ? 7 : 6} width={largeur} height={28} rx={14} />
+        <text {...ecrire} ref={puis && jusqua(puis.a)}>{adresse}</text>
+        {puis && <text {...ecrire} ref={des(puis.a)} opacity={0}>{puis.adresse}</text>}
+        {safari
           ? <path className="sc-menu" d="M25 14.5h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H25a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2ZM23 27.5h18" />
-          : <path className="sc-menu points" d="M296 12v.01M296 20v.01M296 28v.01" />}
+          : <path className="sc-menu points" transform={apple ? "translate(0 1)" : undefined} d="M296 12v.01M296 20v.01M296 28v.01" />}
       </g>
     </>
   );
@@ -114,7 +117,14 @@ const BarreEleve = () => (
   </>
 );
 
-interface Reglages { code: string; apple: boolean }
+interface Reglages {
+  code: string;
+  apple: boolean;
+  /** Le menu de Safari est à gauche de l'adresse, celui des autres à droite. */
+  safari: boolean;
+  /** La ligne du menu qui demande la version ordinateur, avec les mots du navigateur. */
+  menu: string;
+}
 
 /** Se connecter sur le vrai site, comme d'habitude. */
 const SceneConnexion = ({ apple }: Reglages) => (
@@ -194,18 +204,65 @@ const SceneCapture = ({ apple }: Reglages) => {
   );
 };
 
-/** On revient dans Sèchepas, qui repart vers la bonne page. */
-const Retour = ({ children, doigt }: { children: ReactNode; doigt: [x: number, y: number] }) => (
-  <>
-    <g className="sc-retour" ref={a([1.3, va(0, 240)], [2, va(0, 0)], [4.2, va(0, 0)], [4.8, va(0, 240)])}>
-      <rect className="sc-scene" width={320} height={230} rx={22} />
-      {children}
+/** Le menu du navigateur. Une seule ligne compte, les autres sont du décor. */
+function MenuNavigateur({ apple, menu, ouvre, appui }: Reglages & { ouvre: number; appui: number }) {
+  const [x, y, l] = apple ? [14, 30, 292] : [68, 10, 240];
+  const cache = { opacity: 0, ...va(0, apple ? 50 : -24) };
+  const ouvert = { opacity: 1, ...va(0, 0) };
+  return (
+    <g className="sc-dessus" ref={a([0, cache], [ouvre, cache], [ouvre + .35, ouvert], [appui + .45, ouvert], [appui + .75, cache])}>
+      <Boite x={x} y={y} l={l} h={150} />
+      <Lignes x={x + 20} y={y + 20} largeurs={[l * .4, l * .52]} ecart={27} />
+      <Lignes x={x + 20} y={y + 126} largeurs={[l * .34]} />
+      <g ref={a([0, { transform: "none" }], [appui, { transform: "none" }], [appui + .12, { transform: "scale(.96)" }], [appui + .4, { transform: "none" }])}>
+        <rect className="sc-option" x={x + 8} y={y + 70} width={l - 16} height={42} rx={13} />
+        <path className="sc-menu" transform={`translate(${x + 18} ${y + 80})`} d="M5 4h14v11H5zM2 19h20" />
+        <text className="sc-choix" x={x + 52} y={y + 96}>{menu}</text>
+      </g>
     </g>
-    <Doigt trajet={[[0, 280, 180], [3.3, ...doigt, true], [5.2, 280, 176]]} />
+  );
+}
+/** Où le doigt touche le menu, puis la bonne ligne. */
+const surLeMenu = ({ apple, safari }: Reglages) => apple ? [safari ? 32 : 296, 209] as const : [296, 20] as const;
+const surLaLigne = ({ apple }: Reglages) => apple ? [284, 127] as const : [290, 107] as const;
+
+/** Une page en remplace une autre, d'un coup, à cette seconde. */
+const jusqua = (seconde: number) => a([0, { opacity: 1 }], [seconde, { opacity: 1 }], [seconde + .01, { opacity: 0 }], [6.8, { opacity: 0 }], [7, { opacity: 1 }]);
+const des = (seconde: number) => visible(seconde, 6.75, .01);
+
+/** La version ordinateur de PRONOTE, avec son QR code. */
+const VersionOrdinateur = ({ a: seconde }: { a: number }) => (
+  <g ref={des(seconde)} opacity={0}>
+    <BarreEleve />
+    <Lignes x={18} y={62} largeurs={[120, 86, 140, 104, 90]} ecart={20} />
+  </g>
+);
+
+/** Sur la page de passage : on demande la version ordinateur, et PRONOTE s'ouvre comme sur un ordi. */
+const SceneOrdi = (reglages: Reglages) => (
+  <>
+    <Fenetre adresse="Sèchepas" puis={{ adresse: "PRONOTE", a: 3.4 }} apple={reglages.apple} safari={reglages.safari}>
+      <g ref={jusqua(3.4)}>
+        <path className="sc-scene" d={reglages.apple ? "M22 0h276a22 22 0 0 1 22 22v166H0V22A22 22 0 0 1 22 0Z" : "M0 0h320v168a22 22 0 0 1-22 22H22a22 22 0 0 1-22-22Z"} />
+        <text className="sc-sur-bouton gros" x={160} y={86} textAnchor="middle">Passe en</text>
+        <text className="sc-sur-bouton gros" x={160} y={114} textAnchor="middle">version ordi</text>
+      </g>
+      <VersionOrdinateur a={3.4} />
+    </Fenetre>
+    <MenuNavigateur {...reglages} ouvre={1.2} appui={2.5} />
+    <Doigt trajet={[[0, 210, 140], [.9, ...surLeMenu(reglages), true], [2.5, ...surLaLigne(reglages), true], [3.9, 268, 176]]} />
   </>
 );
-const Rouvrir = () => (
-  <Retour doigt={[196, 138]}>
+
+/** On revient dans Sèchepas, qui repart vers la bonne page. */
+const Retour = ({ children, debut = 1.3 }: { children: ReactNode; debut?: number }) => (
+  <g className="sc-dessus" ref={a([0, va(0, 240)], [debut, va(0, 240)], [debut + .6, va(0, 0)], [4.2, va(0, 0)], [4.8, va(0, 240)])}>
+    <rect className="sc-scene" width={320} height={230} rx={22} />
+    {children}
+  </g>
+);
+const Rouvrir = ({ debut }: { debut?: number }) => (
+  <Retour debut={debut}>
     <text className="sc-sur-bouton gros" x={160} y={82} textAnchor="middle">Sèchepas</text>
     <g ref={a([3.4, { transform: "none" }], [3.52, { transform: "scale(.95)" }], [3.8, { transform: "none" }])}>
       <rect className="sc-bouton jaune" x={52} y={108} width={216} height={48} rx={18} />
@@ -213,29 +270,21 @@ const Rouvrir = () => (
     </g>
   </Retour>
 );
-const avant = a([0, { opacity: 1 }], [4.2, { opacity: 1 }], [4.21, { opacity: 0 }], [6.8, { opacity: 0 }], [7, { opacity: 1 }]);
-const apres = visible(4.2, 6.75, .01);
 
-/** Une fois connecté, notre lien mène à la version ordinateur, avec son QR code. */
-const VersionOrdinateur = () => (
-  <g ref={apres} opacity={0}>
-    <BarreEleve />
-    <Lignes x={18} y={62} largeurs={[120, 86, 140, 104, 90]} ecart={20} />
-  </g>
-);
-
-/** La version téléphone de PRONOTE : tout est vert, jamais de QR code. On rouvre PRONOTE depuis Sèchepas. */
-const SceneVerte = ({ apple }: Reglages) => (
+/** La version téléphone de PRONOTE : tout est vert, jamais de QR code. On y demande la version ordinateur, puis on repart de Sèchepas. */
+const SceneVerte = (reglages: Reglages) => (
   <>
-    <Fenetre adresse="PRONOTE" apple={apple}>
-      <g ref={avant}>
+    <Fenetre adresse="PRONOTE" apple={reglages.apple} safari={reglages.safari}>
+      <g ref={jusqua(4.2)}>
         <path className="sc-vert" d="M22 0h276a22 22 0 0 1 22 22v40H0V22A22 22 0 0 1 22 0Z" />
         <text className="sc-sur-bouton" x={160} y={38} textAnchor="middle">PRONOTE</text>
         <Lignes x={24} y={82} largeurs={[190, 240, 150, 210, 120]} ecart={20} />
       </g>
-      <VersionOrdinateur />
+      <VersionOrdinateur a={4.2} />
     </Fenetre>
-    <Rouvrir />
+    <MenuNavigateur {...reglages} ouvre={.8} appui={1.7} />
+    <Rouvrir debut={2.5} />
+    <Doigt trajet={[[0, 230, 140], [.5, ...surLeMenu(reglages), true], [1.7, ...surLaLigne(reglages), true], [3.3, 196, 138, true], [5.2, 280, 176]]} />
   </>
 );
 
@@ -243,15 +292,16 @@ const SceneVerte = ({ apple }: Reglages) => (
 const SceneEnt = ({ apple }: Reglages) => (
   <>
     <Fenetre adresse="ton ENT" apple={apple}>
-      <g ref={avant}>
+      <g ref={jusqua(4.2)}>
         <text className="sc-titre petit" x={20} y={32}>Bonjour, toi</text>
         {Array.from({ length: 8 }, (_, i) => (
           <rect key={i} className={i === 2 ? "sc-tuile claire" : "sc-tuile"} x={20 + (i % 4) * 72} y={46 + Math.floor(i / 4) * 66} width={58} height={52} rx={14} />
         ))}
       </g>
-      <VersionOrdinateur />
+      <VersionOrdinateur a={4.2} />
     </Fenetre>
     <Rouvrir />
+    <Doigt trajet={[[0, 280, 180], [3.3, 196, 138, true], [5.2, 280, 176]]} />
   </>
 );
 
@@ -259,14 +309,14 @@ const SceneEnt = ({ apple }: Reglages) => (
 const SceneSecurise = ({ apple }: Reglages) => (
   <>
     <Fenetre adresse="ton ENT" apple={apple}>
-      <g ref={avant}>
+      <g ref={jusqua(4.2)}>
         <circle className="sc-alerte" cx={160} cy={42} r={20} />
         <path className="sc-coche" d="M160 32v12M160 51v.01" />
         <text className="sc-titre" x={160} y={86} textAnchor="middle">{apple ? "Cette connexion n’est" : "Ce site est"}</text>
         <text className="sc-titre" x={160} y={106} textAnchor="middle">{apple ? "pas sécurisée" : "inaccessible"}</text>
         <Lignes x={90} y={122} largeurs={[140, 110]} ecart={16} />
       </g>
-      <g ref={apres} opacity={0}>
+      <g ref={des(4.2)} opacity={0}>
         <text className="sc-titre" x={160} y={42} textAnchor="middle">Ton ENT s’ouvre</text>
         <rect className="sc-saisie" x={60} y={58} width={200} height={30} rx={10} />
         <rect className="sc-saisie" x={60} y={96} width={200} height={30} rx={10} />
@@ -274,7 +324,7 @@ const SceneSecurise = ({ apple }: Reglages) => (
       </g>
     </Fenetre>
     {apple && (
-      <Retour doigt={[176, 128]}>
+      <Retour>
         <text className="sc-sur-bouton gros" x={160} y={62} textAnchor="middle">Un autre navigateur</text>
         {["Chrome", "Opera", "Firefox"].map((nom, i) => (
           <g key={nom} transform={`translate(${66 + i * 94} 118)`}>
@@ -285,6 +335,7 @@ const SceneSecurise = ({ apple }: Reglages) => (
         ))}
       </Retour>
     )}
+    {apple && <Doigt trajet={[[0, 280, 180], [3.3, 176, 128, true], [5.2, 280, 176]]} />}
   </>
 );
 
@@ -305,7 +356,7 @@ const SceneChoix = () => (
   </>
 );
 
-const SCENES = { connexion: SceneConnexion, qr: SceneQr, capture: SceneCapture, choix: SceneChoix, verte: SceneVerte, securise: SceneSecurise, ent: SceneEnt };
+const SCENES = { ordi: SceneOrdi, connexion: SceneConnexion, qr: SceneQr, capture: SceneCapture, choix: SceneChoix, verte: SceneVerte, securise: SceneSecurise, ent: SceneEnt };
 export type NomScene = keyof typeof SCENES;
 
 const Dessin = memo(({ nom, legende, ...reglages }: Reglages & { nom: NomScene; legende: string }) => {
@@ -314,7 +365,7 @@ const Dessin = memo(({ nom, legende, ...reglages }: Reglages & { nom: NomScene; 
 });
 
 /** Un geste en boucle. On peut le mettre en pause. */
-export function Scene({ nom, legende, code = "4821", apple = true }: { nom: NomScene; legende: string } & Partial<Reglages>) {
+export function Scene({ nom, legende, code = "4821", apple = true, safari = apple, menu = "Version ordinateur" }: { nom: NomScene; legende: string } & Partial<Reglages>) {
   const cadre = useRef<HTMLDivElement>(null);
   const [pause, setPause] = useState(false);
   const basculer = () => {
@@ -326,9 +377,9 @@ export function Scene({ nom, legende, code = "4821", apple = true }: { nom: NomS
   };
   return (
     <div className="scene-dessin">
-      <div ref={cadre}><Dessin nom={nom} legende={legende} code={code} apple={apple} /></div>
+      <div ref={cadre}><Dessin nom={nom} legende={legende} code={code} apple={apple} safari={safari} menu={menu} /></div>
       {!calme() && (
-        <button type="button" onClick={basculer} aria-label={pause ? "Relancer l’animation" : "Mettre l’animation en pause"}><Icone nom={pause ? "lecture" : "pause"} taille={18} /></button>
+        <button type="button" className={apple && !safari && (nom === "ordi" || nom === "verte") ? "gauche" : undefined} onClick={basculer} aria-label={pause ? "Relancer l’animation" : "Mettre l’animation en pause"}><Icone nom={pause ? "lecture" : "pause"} taille={18} /></button>
       )}
     </div>
   );
@@ -343,5 +394,5 @@ export function Vignette({ nom, apple }: { nom: NomScene; apple: boolean }) {
       animation.currentTime = 300;
     }
   }, []);
-  return <span ref={cadre} className="vignette" aria-hidden="true"><Dessin nom={nom} legende="" code="" apple={apple} /></span>;
+  return <span ref={cadre} className="vignette" aria-hidden="true"><Dessin nom={nom} legende="" code="" apple={apple} safari={apple} menu="" /></span>;
 }
