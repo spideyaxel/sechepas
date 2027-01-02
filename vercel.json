@@ -6,7 +6,7 @@
   "regions": ["cdg1"],
   "functions": {
     "api/relais.ts": { "maxDuration": 20 },
-    "api/notifs.ts": { "maxDuration": 20 },
+    "api/notifs.ts": { "maxDuration": 45 },
     "api/reveil.ts": { "maxDuration": 60, "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
   },
   "schedules": {

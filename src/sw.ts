@@ -6,7 +6,7 @@ import { clientsClaim } from "workbox-core";
 import { cleanupOutdatedCaches, createHandlerBoundToURL, type PrecacheEntry, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 
-import { accorder } from "./logique/abonnement";
+import { accorder, afficher, noterReveil } from "./logique/abonnement";
 import type { Avis } from "./logique/nouveautes";
 import { faireLePoint } from "./point";
 
@@ -58,19 +58,11 @@ function lireMessage(evenement: Recu): Message {
   }
 }
 
-const afficher = ({ titre, texte, page, discret }: Avis) => self.registration.showNotification(titre, {
-  body: texte, lang: "fr", dir: "ltr", icon: "/icones/icone-192.png", badge: "/icones/badge.png",
-  // Une seule notification à la fois : la nouvelle remplace l'ancienne.
-  tag: "sechepas", renotify: !discret, silent: discret, data: { page },
-  // Exigé par les iPhone récents, ignoré ailleurs.
-  navigate: new URL(page, location.origin).href,
-} as NotificationOptions);
-
 async function reveiller(evenement: Recu): Promise<void> {
   const debut = Date.now();
   const { title, body, data } = lireMessage(evenement);
   const secours: Avis = { titre: title ?? "Le point PRONOTE", texte: body ?? "Ouvre Sèchepas pour voir s’il y a du nouveau.", page: "/", discret: data?.type !== "bienvenue" };
-  if (data?.type === "bienvenue") return void await afficher(secours);
+  if (data?.type === "bienvenue") return void await afficher(self.registration, secours);
 
   const point = await Promise.race([
     faireLePoint(new Date(), () => {
@@ -79,7 +71,7 @@ async function reveiller(evenement: Recu): Promise<void> {
     }).catch(() => null),
     new Promise<null>(resolve => setTimeout(resolve, DELAI_MS, null)),
   ]);
-  await afficher(point?.avis ?? secours);
+  await afficher(self.registration, point?.avis ?? secours);
   if (!point?.avis) return;
   await Promise.all([
     "setAppBadge" in navigator && navigator.setAppBadge(point.nonLus),
@@ -87,7 +79,7 @@ async function reveiller(evenement: Recu): Promise<void> {
   ]).catch(() => { /* La pastille et la pause attendront la prochaine ouverture. */ });
 }
 
-self.addEventListener("push", evenement => evenement.waitUntil(reveiller(evenement)));
+self.addEventListener("push", evenement => evenement.waitUntil(Promise.all([reveiller(evenement), noterReveil().catch(() => {})])));
 
 self.addEventListener("notificationclick", evenement => {
   evenement.notification.close();

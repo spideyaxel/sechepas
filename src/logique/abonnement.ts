@@ -2,6 +2,7 @@
 import type { CodeNotifs } from "@/notifs";
 
 import { ecrireSiConnecte, lire } from "../stockage";
+import type { Avis } from "./nouveautes";
 
 export interface Reglage {
   heures: number[];
@@ -36,7 +37,18 @@ async function demander(method: "POST" | "PUT" | "DELETE", corps: object): Promi
   return resultat;
 }
 
+export const afficher = (registration: ServiceWorkerRegistration, { titre, texte, page, discret }: Avis) => registration.showNotification(titre, {
+  body: texte, lang: "fr", dir: "ltr", icon: "/icones/icone-192.png", badge: "/icones/badge.png",
+  // Une seule notification à la fois : la nouvelle remplace l'ancienne.
+  tag: "sechepas", renotify: !discret, silent: discret, data: { page },
+  // Exigé par les iPhone récents, ignoré ailleurs.
+  navigate: new URL(page, location.origin).href,
+} as NotificationOptions);
+
 export const lireReglage = () => lire<Reglage>("notifs");
+
+/** Note qu'un réveil vient d'arriver : si plus rien ne vient pendant des jours, c'est que l'abonnement est mort. */
+export const noterReveil = () => ecrireSiConnecte({ reveil: Date.now() });
 
 /** Abonne cet appareil. Avec `bienvenue`, une première notification part tout de suite : on sait que ça marche. */
 export async function abonner(registration: ServiceWorkerRegistration, reglage: Reglage, bienvenue: boolean): Promise<void> {
@@ -44,7 +56,7 @@ export async function abonner(registration: ServiceWorkerRegistration, reglage: 
   await (await registration.pushManager.getSubscription())?.unsubscribe();
   const abonnement = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle });
   await demander("PUT", { abonnement: decrire(abonnement), reglage, bienvenue });
-  await ecrireSiConnecte({ notifs: reglage });
+  await ecrireSiConnecte({ notifs: reglage, reveil: Date.now() });
 }
 
 /** Change les heures ou la pause. Ne dérange le serveur que si quelque chose change. */

@@ -9,19 +9,22 @@
  * Il retient donc deux choses : l'adresse de livraison donnée par Apple, Google
  * ou Mozilla, et les heures. Aucun journal. Ne pas ajouter de console.log ici.
  */
-import { type Cles, creerCles, lireAbonnement, type Message, pousser as envoyer } from "./envoi.js";
+import { type Abonnement, type Cles, creerCles, lireAbonnement, type Message, pousser as envoyer } from "./envoi.js";
 import { cheminDe, lireChemin, lireReglage, type Magasin, toutesLesFiches } from "./fiches.js";
 import { HEURE_DU_DIMANCHE } from "./heures.js";
 
 export type { Magasin } from "./fiches.js";
-export type CodeNotifs = "origine" | "limite" | "demande" | "abonnement" | "indisponible";
+export type CodeNotifs = "origine" | "limite" | "demande" | "indisponible";
 
 export interface Outils {
   magasin: Magasin;
   /** Dit si cette adresse IP peut encore demander quelque chose. */
   passe: (ip: string) => Promise<boolean>;
   vientDuSite: (requete: Request) => boolean;
+  /** Finit un travail après avoir répondu. */
+  apres: (travail: Promise<unknown>) => void;
   pousser?: typeof envoyer;
+  attendre?: (ms: number) => Promise<unknown>;
   maintenant?: () => Date;
 }
 
@@ -29,6 +32,8 @@ const ENTETES = { "Cache-Control": "no-store", "Content-Type": "application/json
 const TAILLE_MAX = 4096;
 const CLES = "cles/vapid.json";
 const PARTIS = [404, 410];
+// Un abonnement tout neuf met parfois plusieurs secondes à être connu partout chez Google : d'ici là, il répond « parti ».
+const PAUSES_MS = [0, 1000, 2000, 4000, 8000, 12_000];
 
 const repondre = (statut: number, corps: object) => new Response(JSON.stringify(corps), { status: statut, headers: ENTETES });
 const refuser = (statut: number, erreur: CodeNotifs) => repondre(statut, { erreur });
@@ -63,23 +68,28 @@ function creerTrousseau(magasin: Magasin) {
 const enHeures = (heures: number[]) => heures.map(heure => `${heure}\u00a0h`).join(", ").replace(/, ([^,]+)$/, " et $1");
 
 /** Le guichet du site : donner la clé publique, inscrire un téléphone, le désinscrire. */
-export function creerNotifs({ magasin, passe, vientDuSite, pousser = envoyer }: Outils) {
+export function creerNotifs({ magasin, passe, vientDuSite, apres, pousser = envoyer, attendre = ms => new Promise(resolve => setTimeout(resolve, ms)) }: Outils) {
   const trousseau = creerTrousseau(magasin);
+
+  /** La première notification. Si elle n'arrive jamais, rien de grave : la fiche est rangée, la tournée du soir fera foi. */
+  async function saluer(abonnement: Abonnement, heures: number[]) {
+    const message: Message = { type: "bienvenue", titre: "Notifs branchées", texte: `Je passe voir PRONOTE vers ${enHeures(heures)}, et je te dis ce qu’il y a de neuf.` };
+    for (const pause of PAUSES_MS) {
+      await attendre(pause);
+      if (!PARTIS.includes(await pousser(abonnement, message, await trousseau()).catch(() => 404))) return;
+    }
+  }
 
   async function inscrire(brut: Record<string, unknown>): Promise<Response> {
     const abonnement = lireAbonnement(brut.abonnement);
     const reglage = lireReglage(brut.reglage);
     if (!abonnement || !reglage) return refuser(400, "demande");
-    if (brut.bienvenue === true) {
-      const statut = await pousser(abonnement, { type: "bienvenue", titre: "Notifs branchées", texte: `Je passe voir PRONOTE vers ${enHeures(reglage.heures)}, et je te dis ce qu’il y a de neuf.` }, await trousseau());
-      // Personne au bout : inutile de retenir cette adresse.
-      if (statut >= 400) return refuser(statut >= 500 ? 502 : 422, statut >= 500 ? "indisponible" : "abonnement");
-    }
     const chemin = cheminDe({ abonnement, ...reglage });
     await magasin.ecrire(chemin, "-", true);
     const avant = lireReglage(brut.avant);
     const ancien = avant && cheminDe({ abonnement, ...avant });
     if (ancien && ancien !== chemin) await magasin.effacer([ancien]);
+    if (brut.bienvenue === true) apres(saluer(abonnement, reglage.heures));
     return repondre(200, { ok: true });
   }
 

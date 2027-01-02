@@ -33,7 +33,7 @@ export function Reglages() {
             <a className="bouton" {...lien("/connexion")}>Connecter PRONOTE</a>
           </section>
         )}
-        {!demo && <SectionNotifs />}
+        <SectionNotifs />
         <section className="carte">
           <h2 id="titre-theme">Apparence</h2>
           <div className="bascule" role="group" aria-labelledby="titre-theme">

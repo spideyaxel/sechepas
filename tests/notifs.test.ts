@@ -96,19 +96,22 @@ describe("serveur des notifications", () => {
   const demander = (notifs: (requete: Request) => Promise<Response>, method: string, corps?: unknown) =>
     notifs(new Request("https://sechepas.fr/api/notifs", { method, body: corps === undefined ? undefined : JSON.stringify(corps) }));
 
+  const outils = { passe: async () => true, vientDuSite: () => true, attendre: async () => {} };
   function installer(statut: number | (() => number) = 201) {
     const rangement = magasinEnMemoire();
     const envois: [string, Message["type"], string][] = [];
+    const suites: Promise<unknown>[] = [];
     const pousser = async ({ endpoint }: Abonnement, { type, texte }: Message) => {
       envois.push([endpoint.split("/").at(-1)!, type, texte.replaceAll("\u00a0", " ")]);
       return typeof statut === "function" ? statut() : statut;
     };
-    return { ...rangement, envois, pousser, notifs: creerNotifs({ magasin: rangement.magasin, passe: async () => true, vientDuSite: () => true, pousser }) };
+    const apres = (travail: Promise<unknown>) => void suites.push(travail);
+    return { ...rangement, envois, suites, pousser, notifs: creerNotifs({ ...outils, magasin: rangement.magasin, apres, pousser }) };
   }
 
   it("garde les mêmes clés pour toujours, même si deux instances démarrent ensemble", async () => {
     const { magasin, notifs, fichiers } = installer();
-    const autre = creerNotifs({ magasin, passe: async () => true, vientDuSite: () => true });
+    const autre = creerNotifs({ ...outils, magasin, apres: () => {} });
     const cles = await Promise.all([notifs, autre, notifs].map(async guichet => (await (await demander(guichet, "POST", {})).json()).cle));
     expect(new Set(cles).size).toBe(1);
     expect(octets(cles[0])).toHaveLength(65);
@@ -116,10 +119,11 @@ describe("serveur des notifications", () => {
     expect(JSON.stringify(await (await demander(notifs, "POST", {})).json())).not.toContain("privee");
   });
 
-  it("inscrit un téléphone après l'avoir salué, et ne retient que l'utile", async () => {
-    const { notifs, envois, fichiers } = installer();
-    const reponse = await demander(notifs, "PUT", { abonnement: ABONNE.abonnement, reglage: { heures: [12, 18], reprise: "2027-01-03" }, bienvenue: true, nom: "Axel" });
+  it("inscrit un téléphone, le salue, et ne retient que l'utile", async () => {
+    const { notifs, envois, suites, fichiers } = installer();
+    const reponse = await demander(notifs, "PUT", { abonnement: ABONNE.abonnement, reglage: { heures: [12, 18], reprise: "2027-01-03" }, bienvenue: true, nom: "Alex" });
     expect(reponse.status).toBe(200);
+    await Promise.all(suites);
     expect(envois).toEqual([["abonne", "bienvenue", "Je passe voir PRONOTE vers 12 h et 18 h, et je te dis ce qu’il y a de neuf."]]);
     const [fiche] = [...fichiers.keys()].filter(chemin => chemin.startsWith("abonnes/"));
     expect(fiche.length).toBeLessThan(950);
@@ -132,12 +136,19 @@ describe("serveur des notifications", () => {
     expect([...fichiers.keys()]).toEqual(["cles/vapid.json"]);
   });
 
-  it("ne retient pas une adresse où personne ne répond", async () => {
-    for (const [statut, attendu] of [[410, 422], [403, 422], [503, 502]]) {
-      const { notifs, fichiers } = installer(statut);
-      expect((await demander(notifs, "PUT", { abonnement: ABONNE.abonnement, reglage, bienvenue: true })).status).toBe(attendu);
-      expect([...fichiers.keys()].some(chemin => chemin.startsWith("abonnes/"))).toBe(false);
-    }
+  it("insiste quand un abonnement tout neuf n'est pas encore connu partout", async () => {
+    const saluer = async (statuts: number[]) => {
+      const { notifs, envois, suites, fichiers } = installer(() => statuts.shift() ?? 410);
+      expect((await demander(notifs, "PUT", { abonnement: ABONNE.abonnement, reglage, bienvenue: true })).status).toBe(200);
+      await Promise.all(suites);
+      // La fiche reste dans tous les cas : c'est la tournée du soir qui dira s'il n'y a vraiment personne.
+      expect([...fichiers.keys()].filter(chemin => chemin.startsWith("abonnes/"))).toHaveLength(1);
+      return envois.length;
+    };
+    expect(await saluer([201])).toBe(1);
+    expect(await saluer([410, 404, 201])).toBe(3);
+    expect(await saluer([403])).toBe(1);
+    expect(await saluer([])).toBe(6);
   });
 
   it("refuse le reste", async () => {
@@ -146,7 +157,7 @@ describe("serveur des notifications", () => {
       expect((await demander(notifs, "PUT", corps)).status).toBe(400);
     }
     expect((await demander(notifs, "PUT", { abonnement: ABONNE.abonnement, reglage, x: "a".repeat(5000) })).status).toBe(400);
-    const ferme = (outils: object) => creerNotifs({ magasin, passe: async () => true, vientDuSite: () => true, ...outils });
+    const ferme = (autres: object) => creerNotifs({ ...outils, magasin, apres: () => {}, ...autres });
     expect((await demander(ferme({ vientDuSite: () => false }), "POST", {})).status).toBe(403);
     expect((await demander(ferme({ passe: async () => false }), "POST", {})).status).toBe(429);
     const enPanne = { ...magasin, lire: async () => { throw new Error("en panne"); } };

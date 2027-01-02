@@ -62,6 +62,7 @@ Les jetons PRONOTE ne quittent pas l'appareil, donc le serveur ne peut pas aller
 - **Une notif à chaque réveil** : iOS et Chrome l'exigent. S'il n'y a rien de neuf, elle est muette et donne le prochain cours. Pendant les vacances, le téléphone demande lui-même une pause.
 - **Le jeton** : il ne sert qu'une fois et change à chaque connexion, et Safari coupe un service worker au bout de 10 secondes. Le nouveau est donc mis à l'abri dès qu'il arrive (`services/pronote/jeton.ts`), et passé 4,5 secondes le téléphone renonce plutôt que de commencer une connexion.
 - **Si le téléphone n'a pas le temps** : le message suit le [format déclaratif d'Apple](https://webkit.org/blog/16535/meet-declarative-web-push/), qui contient un texte de secours.
+- **Un abonnement se perd** : iOS en oublie sans prévenir. Après quatre jours sans réveil, hors vacances, l'appli se réabonne seule à l'ouverture.
 - **Jamais la note dans la notif** : un écran verrouillé se lit par-dessus l'épaule.
 
 ### Sécurité

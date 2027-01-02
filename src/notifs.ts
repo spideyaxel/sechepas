@@ -1,12 +1,12 @@
 /** Les notifications, vues de l'appli : les allumer, les régler, les éteindre, et noter ce que l'élève a vu. */
 import { create } from "zustand";
 
-import type { PeriodGrades } from "@/services/shared/grade";
+import type { Grade, PeriodGrades } from "@/services/shared/grade";
 import type { Homework } from "@/services/shared/homework";
 
 import { estApple, estInstallee } from "./installation";
-import { abonner, accorder, desabonner, ErreurNotifs, lireReglage, type Reglage } from "./logique/abonnement";
-import { calculerReprise, comparer, recenser, type Suivi, type Vacances } from "./logique/nouveautes";
+import { abonner, accorder, afficher, desabonner, ErreurNotifs, lireReglage, type Reglage } from "./logique/abonnement";
+import { calculerReprise, comparer, recenser, rediger, type Suivi, type Vacances } from "./logique/nouveautes";
 import { ecrireSiConnecte, lire } from "./stockage";
 
 /** « installer » : sur iPhone, seule l'appli de l'écran d'accueil a le droit d'en recevoir. */
@@ -42,27 +42,43 @@ async function tenter(action: () => Promise<Partial<Notifs>>) {
   }
 }
 
-/** À l'ouverture : l'élève a pu retirer l'autorisation, et le téléphone oublier l'abonnement. */
+// Entre deux réveils, il se passe deux jours au plus : du vendredi au dimanche.
+const SILENCE_MAX_MS = 4 * 24 * 3600 * 1000;
+
+/** À l'ouverture : l'élève a pu retirer l'autorisation, et le téléphone perdre l'abonnement, parfois sans le dire. */
 export async function verifierNotifs() {
   const reglage = await lireReglage();
   const etat = etatDeLAppareil();
   if (!reglage || etat !== "eteintes" || Notification.permission !== "granted") return changer({ etat });
   changer({ etat: "allumees", reglage });
+  if (!navigator.onLine) return;
   const registration = await navigator.serviceWorker.ready;
-  if (!await registration.pushManager.getSubscription() && navigator.onLine) await abonner(registration, reglage, false).catch(() => {});
+  const muettes = reglage.reprise === "" && Date.now() - (await lire<number>("reveil") ?? 0) > SILENCE_MAX_MS;
+  if (muettes || !await registration.pushManager.getSubscription()) await abonner(registration, reglage, false).catch(() => {});
 }
 
 /** À appeler directement depuis un appui : sinon, le navigateur refuse de demander l'autorisation. */
-export async function allumerNotifs() {
+async function avecAccord(action: (registration: ServiceWorkerRegistration) => Promise<Partial<Notifs>>) {
   const permission = Notification.requestPermission();
   await tenter(async () => {
     const reponse = await permission;
     if (reponse !== "granted") return { etat: etatDeLAppareil(), souci: reponse === "denied" ? null : "Sans ton accord, pas de notifs." };
-    const reglage = { ...PAR_DEFAUT, reprise: notifs().reglage.reprise };
-    await abonner(await navigator.serviceWorker.ready, reglage, true);
-    return { etat: "allumees", reglage };
+    return action(await navigator.serviceWorker.ready);
   });
 }
+
+export const allumerNotifs = () => avecAccord(async registration => {
+  const reglage = { ...PAR_DEFAUT, reprise: notifs().reglage.reprise };
+  await abonner(registration, reglage, true);
+  return { etat: "allumees", reglage };
+});
+
+/** En démo : la notification qu'aurait donnée la dernière note. Rien ne sort de l'appareil. */
+export const montrerNotif = ({ subjectName, description }: Grade) => avecAccord(async registration => {
+  const nonLus = [{ type: "note" as const, matiere: subjectName, texte: description }];
+  await afficher(registration, rediger({ vus: [], nonLus }, 1, [], [], new Date()));
+  return {};
+});
 
 export const choisirHeures = (heures: number[]) => tenter(async () => {
   const reglage = await accorder(await navigator.serviceWorker.ready, { heures });

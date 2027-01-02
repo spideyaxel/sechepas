@@ -396,6 +396,26 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await page.close();
 }
 
+// --- En démo : une fausse notification, pour voir
+{
+  etape = "fausse-notif";
+  const page = await ouvrir();
+  await page.browserContext().overridePermissions(new URL(SITE).origin, ["notifications"]);
+  await page.goto(SITE, { waitUntil: "networkidle0" });
+  await cliquer(page, "Essayer la démo");
+  await attendre(page, "À rendre");
+  await page.evaluate(() => document.querySelector('a[href="/reglages"]').click());
+  await attendre(page, "en voici une fausse");
+  await cliquer(page, "Voir une notif");
+  const [{ titre, ecran }] = await (await page.waitForFunction(async () => {
+    const notifs = await (await navigator.serviceWorker.ready).getNotifications();
+    return notifs.length > 0 && notifs.map(({ title, data }) => ({ titre: title, ecran: data.page }));
+  })).jsonValue();
+  assert.match(titre, /^Nouvelle note en /);
+  assert.equal(ecran, "/notes");
+  await page.close();
+}
+
 // --- Notifications : le serveur réveille le téléphone, qui va voir PRONOTE et dit ce qui a changé
 if (!enLigne) {
   etape = "notifications";
@@ -409,7 +429,7 @@ if (!enLigne) {
     effacer: async chemins => { for (const chemin of chemins) fichiers.delete(chemin); },
   };
   const pousser = async (_abonnement, message) => { envois.push(message); return 201; };
-  const notifs = creerNotifs({ magasin, pousser, passe: async () => true, vientDuSite: requete => requete.headers.get("x-sechepas") === "1" });
+  const notifs = creerNotifs({ magasin, pousser, passe: async () => true, apres: () => {}, vientDuSite: requete => requete.headers.get("x-sechepas") === "1" });
   // Un deuxième site, dont le relais mène au faux PRONOTE : les demandes du service worker ne s'interceptent pas.
   const essai = await preview({
     preview: { port: 4174 },
@@ -436,10 +456,10 @@ if (!enLigne) {
   const cles = { p256dh: courbe.generateKeys("base64url"), auth: Buffer.alloc(16, "a").toString("base64url") };
   // Ce Chrome n'a pas de service de livraison : on imite l'abonnement, tout le reste est vrai.
   await page.evaluateOnNewDocument(keys => {
-    let abonnement = null;
     const endpoint = "https://web.push.apple.com/essai";
-    PushManager.prototype.getSubscription = async () => abonnement;
-    PushManager.prototype.subscribe = async () => (abonnement = { endpoint, toJSON: () => ({ endpoint, keys }), unsubscribe: async () => { abonnement = null; } });
+    const abonnement = { endpoint, toJSON: () => ({ endpoint, keys }), unsubscribe: async () => sessionStorage.removeItem("abonne") };
+    PushManager.prototype.getSubscription = async () => (sessionStorage.getItem("abonne") ? abonnement : null);
+    PushManager.prototype.subscribe = async () => { sessionStorage.setItem("abonne", "oui"); return abonnement; };
   }, cles);
   await page.goto(`${ADRESSE}/connexion`, { waitUntil: "networkidle0" });
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -499,6 +519,21 @@ if (!enLigne) {
   await attendre(page, "Ton téléphone passe voir PRONOTE");
   await verifier(page, "notifs-reglages");
   await page.screenshot({ path: "captures/notifs-reglages-entier.png", fullPage: true });
+  // Le serveur l'a perdu. Quand plus aucun réveil n'arrive depuis des jours, l'appli se réabonne seule à l'ouverture.
+  for (const chemin of fichiers.keys()) if (chemin.startsWith("abonnes/")) fichiers.delete(chemin);
+  for (const [jours, attendu] of [[2, []], [5, ["18"]]]) {
+    await page.evaluate(quand => new Promise(resolve => {
+      const ouverture = indexedDB.open("sechepas");
+      ouverture.onsuccess = () => {
+        const transaction = ouverture.result.transaction("donnees", "readwrite");
+        transaction.objectStore("donnees").put(quand, "reveil");
+        transaction.oncomplete = () => { ouverture.result.close(); resolve(); };
+      };
+    }), Date.now() - jours * 24 * 3600 * 1000);
+    await page.reload({ waitUntil: "networkidle0" });
+    assert.deepEqual(abonnes(), attendu, `${jours} jours sans réveil`);
+  }
+  await attendre(page, "Ton téléphone passe voir PRONOTE");
   await cliquer(page, "20\u00a0h");
   await page.waitForFunction(() => document.querySelectorAll('.reglages [aria-labelledby="titre-notifs"] [aria-pressed="true"]').length === 2);
   assert.deepEqual(abonnes(), ["18-20"]);
