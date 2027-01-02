@@ -41,8 +41,8 @@ export default function APropos() {
               Pour trouver ton établissement, ton navigateur interroge deux annuaires publics : celui des communes de l’État et celui de PRONOTE. Ils reçoivent la ville tapée, rien d’autre sur toi.
             </p>
             <p>
-              Si tu actives les notifs, notre serveur garde deux choses : l’adresse de livraison donnée par Apple, Google ou Mozilla, et les heures que tu as choisies. Ni nom, ni établissement.
-              À l’heure dite, il réveille ton téléphone. C’est lui qui va voir PRONOTE et qui écrit la notification. Les couper efface ces deux choses.
+              Si tu actives les notifs, notre serveur garde l’adresse de livraison donnée par Apple, Google ou Mozilla, tes heures et la date de fin des vacances. Ni nom, ni établissement.
+              À l’heure dite, il réveille ton téléphone. C’est lui qui va voir PRONOTE et qui écrit la notification. Les couper efface tout ça.
             </p>
             <p>« Se déconnecter » efface tout de l’appareil, et coupe les notifs.</p>
           </section>
