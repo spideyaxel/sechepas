@@ -2,12 +2,13 @@
 // face au faux PRONOTE, hors ligne, déconnexion. Échoue à la moindre erreur.
 // Usage : npm run build && npm run ecrans [adresse d'un site déjà en ligne]
 import assert from "node:assert/strict";
+import { createECDH } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 import puppeteer from "puppeteer-core";
 import QRCode from "qrcode";
-import { preview } from "vite";
+import { preview, runnerImport } from "vite";
 
 import { FauxPronote } from "./faux-pronote.ts";
 
@@ -393,6 +394,121 @@ await (await demo("ordinateur-sombre", { sombre: true, ecran: { width: 1440, hei
   await new Promise(resolve => setTimeout(resolve, 3000));
   assert.deepEqual(parti, { adresse: "https://demo.index-education.net/pronote/eleve.html?fd=1", origine: `${new URL(SITE).origin}/` });
   await page.close();
+}
+
+// --- Notifications : le serveur réveille le téléphone, qui va voir PRONOTE et dit ce qui a changé
+if (!enLigne) {
+  etape = "notifications";
+  const [{ module: { creerNotifs, creerReveil } }, { module: { ecrireMessage } }] = await Promise.all(["index", "envoi"].map(nom => runnerImport(`./notifs/${nom}.ts`)));
+  const pronote = new FauxPronote(new Date(), false);
+  const [fichiers, envois] = [new Map(), []];
+  const magasin = {
+    lister: async dossier => [...fichiers.keys()].filter(chemin => chemin.startsWith(dossier)),
+    lire: async chemin => fichiers.get(chemin) ?? null,
+    ecrire: async (chemin, contenu) => fichiers.set(chemin, contenu),
+    effacer: async chemins => { for (const chemin of chemins) fichiers.delete(chemin); },
+  };
+  const pousser = async (_abonnement, message) => { envois.push(message); return 201; };
+  const notifs = creerNotifs({ magasin, pousser, passe: async () => true, vientDuSite: requete => requete.headers.get("x-sechepas") === "1" });
+  // Un deuxième site, dont le relais mène au faux PRONOTE : les demandes du service worker ne s'interceptent pas.
+  const essai = await preview({
+    preview: { port: 4174 },
+    plugins: [{
+      name: "essai", enforce: "pre",
+      configurePreviewServer: ({ middlewares }) => void middlewares.use(async (requete, reponse, suite) => {
+        if (!requete.url.startsWith("/api/")) return suite();
+        const morceaux = [];
+        for await (const morceau of requete) morceaux.push(morceau);
+        const corps = Buffer.concat(morceaux).toString();
+        if (requete.url === "/api/relais") {
+          const { url, ...demande } = JSON.parse(corps);
+          return void reponse.setHeader("Content-Type", "application/json").end(JSON.stringify(pronote.repondre({ url: new URL(url), ...demande })));
+        }
+        const resultat = await notifs(new Request(`http://localhost:4174${requete.url}`, { method: requete.method, headers: requete.headers, body: corps }));
+        reponse.writeHead(resultat.status, Object.fromEntries(resultat.headers)).end(await resultat.text());
+      }),
+    }],
+  });
+  const ADRESSE = "http://localhost:4174";
+  const page = await ouvrir();
+  await page.browserContext().overridePermissions(ADRESSE, ["notifications"]);
+  const courbe = createECDH("prime256v1");
+  const cles = { p256dh: courbe.generateKeys("base64url"), auth: Buffer.alloc(16, "a").toString("base64url") };
+  // Ce Chrome n'a pas de service de livraison : on imite l'abonnement, tout le reste est vrai.
+  await page.evaluateOnNewDocument(keys => {
+    let abonnement = null;
+    const endpoint = "https://web.push.apple.com/essai";
+    PushManager.prototype.getSubscription = async () => abonnement;
+    PushManager.prototype.subscribe = async () => (abonnement = { endpoint, toJSON: () => ({ endpoint, keys }), unsubscribe: async () => { abonnement = null; } });
+  }, cles);
+  await page.goto(`${ADRESSE}/connexion`, { waitUntil: "networkidle0" });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.focus('input[type="search"]');
+  await page.keyboard.sendCharacter("https://demo.index-education.net/pronote/eleve.html");
+  await cliquer(page, "Utiliser");
+  await cliquer(page, "J’ai déjà ma capture");
+  writeFileSync("captures/qr-notifs.png", await QRCode.toBuffer(pronote.qr(), { width: 700, margin: 3 }));
+  await (await page.waitForSelector('input[type="file"]')).uploadFile("captures/qr-notifs.png");
+  await page.waitForSelector('[name="pin"]');
+  await page.$eval('[name="pin"]', entree => { entree.value = ""; });
+  await page.type('[name="pin"]', pronote.pin);
+  await page.click(".formulaire .bouton:last-child");
+  await attendre(page, "Nouvelle note");
+  await verifier(page, "notifs-invitation");
+  await cliquer(page, "Activer les notifs");
+  await page.waitForFunction(() => !document.querySelector(".invitation"));
+  assert.deepEqual(envois.map(({ type }) => type), ["bienvenue"]);
+  const abonnes = () => [...fichiers.keys()].filter(chemin => chemin.startsWith("abonnes/")).map(chemin => chemin.split("/")[2]);
+  assert.deepEqual(abonnes(), ["18"]);
+
+  // Le soir venu : la tournée du serveur, puis ce que le téléphone en fait.
+  const cdp = await page.createCDPSession();
+  const inscription = new Promise(resolve => cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+    const notre = registrations.find(({ scopeURL }) => scopeURL.startsWith(ADRESSE));
+    if (notre) resolve(notre.registrationId);
+  }));
+  await cdp.send("ServiceWorker.enable");
+  const registrationId = await inscription;
+  const soir = new Date();
+  soir.setUTCDate(soir.getUTCDate() + (3 - soir.getUTCDay() + 7) % 7);
+  soir.setUTCHours(new Intl.DateTimeFormat("en", { timeZone: "Europe/Paris", hour: "numeric", hourCycle: "h23" }).format(soir.setUTCHours(16, 5)) === "18" ? 16 : 17);
+  const lireNotifs = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(({ title, body, silent, data }) => ({ title, body, silent, page: data.page })));
+  const reveiller = async attendu => {
+    envois.length = 0;
+    await creerReveil({ magasin, pousser, maintenant: () => soir })();
+    assert.deepEqual(envois.map(({ type }) => type), ["point"]);
+    await cdp.send("ServiceWorker.deliverPushMessage", { origin: ADRESSE, registrationId, data: ecrireMessage(envois[0]) });
+    for (let i = 0; i < 60; i++) {
+      const [notif] = await lireNotifs();
+      if (notif && attendu(notif)) return notif;
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    assert.fail(`pas la notification attendue : ${JSON.stringify(await lireNotifs())}`);
+  };
+  const premiere = await reveiller(({ body }) => body.includes("Rien de neuf"));
+  assert.equal(premiere.silent, true);
+  pronote.ajouts.notes.push({ matiere: "MATHEMATIQUES", valeur: "17", sujet: "Interro sur Thalès" });
+  const seconde = await reveiller(({ title }) => title.includes("Nouvelle note"));
+  assert.deepEqual(seconde, { title: "Nouvelle note en Maths", body: "Interro sur Thalès", silent: false, page: "/notes" });
+  assert.equal((await lireNotifs()).length, 1, "la nouvelle notification remplace l'ancienne");
+
+  // Revenir dans l'appli suffit pour que ce soit vu.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(async () => (await (await navigator.serviceWorker.ready).getNotifications()).length === 0);
+  await page.evaluate(() => document.querySelector('a[href="/reglages"]').click());
+  await attendre(page, "Ton téléphone passe voir PRONOTE");
+  await verifier(page, "notifs-reglages");
+  await page.screenshot({ path: "captures/notifs-reglages-entier.png", fullPage: true });
+  await cliquer(page, "20\u00a0h");
+  await page.waitForFunction(() => document.querySelectorAll('.reglages [aria-labelledby="titre-notifs"] [aria-pressed="true"]').length === 2);
+  assert.deepEqual(abonnes(), ["18-20"]);
+  await cliquer(page, "Se déconnecter");
+  await page.waitForSelector("dialog[open]");
+  await page.click("dialog .bouton.rouge");
+  await attendre(page, "Essayer la démo");
+  assert.deepEqual(abonnes(), [], "la déconnexion doit aussi oublier le téléphone chez nous");
+  await page.close();
+  await essai.close();
 }
 
 // --- Capture partagée depuis Android : le code proposé suffit, rien à taper

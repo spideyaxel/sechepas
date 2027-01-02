@@ -5,6 +5,7 @@ import { Contenu } from "../composants/commun";
 import { Dialogue } from "../composants/Dialogue";
 import { Entete } from "../composants/Entete";
 import { Installer } from "../composants/Installer";
+import { SectionNotifs } from "../composants/Notifs";
 import { eclabousser } from "../encre/eclats";
 import { rideau } from "../encre/Rideau";
 import { deconnecter, useEtat } from "../etat";
@@ -32,6 +33,7 @@ export function Reglages() {
             <a className="bouton" {...lien("/connexion")}>Connecter PRONOTE</a>
           </section>
         )}
+        {!demo && <SectionNotifs />}
         <section className="carte">
           <h2 id="titre-theme">Apparence</h2>
           <div className="bascule" role="group" aria-labelledby="titre-theme">

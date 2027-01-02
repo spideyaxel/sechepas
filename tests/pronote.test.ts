@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { creerRelais } from "../relais";
 import { Pronote } from "../services/pronote";
-import type { Identifiants } from "../services/pronote/refresh";
+import type { Coffre, Identifiants } from "../services/pronote/refresh";
 import { CourseStatus } from "../services/shared/timetable";
 import { ajouterJours, lundiDe } from "../utils/dates";
 import { lireCodeQr } from "../utils/pronote/qrcode";
@@ -14,9 +14,11 @@ import { FauxPronote } from "./faux-pronote";
 const JEUDI = new Date(2027, 0, 7, 12);
 
 let pronote: FauxPronote;
-let coffre: { valeur: Identifiants | null; lire: () => Promise<Identifiants | null>; ecrire: (i: Identifiants) => Promise<void> };
+let coffre: Coffre & { valeur: Identifiants | null };
 let instances: number[];
 let coupures: number;
+/** Le réseau meurt juste après la réponse à cet appel. */
+let mortApres: string | null;
 
 /** Chaque appel tombe sur une instance différente du relais, comme sur Vercel. */
 function brancher() {
@@ -26,8 +28,8 @@ function brancher() {
   let tour = 0;
   vi.stubGlobal("fetch", async (chemin: string, options: RequestInit) => {
     expect(chemin).toBe("/api/relais");
-    if (coupures > 0) {
-      coupures--;
+    if (coupures > 0 || (mortApres && pronote.appels.at(-1) === mortApres)) {
+      coupures = Math.max(0, coupures - 1);
       throw new TypeError("Failed to fetch");
     }
     const instance = tour++ % 2;
@@ -51,6 +53,7 @@ describe.each([["chiffrés", true], ["en clair dans le HTTPS", false]])("message
     vi.stubGlobal("navigator", { onLine: true });
     pronote = new FauxPronote(JEUDI, chiffre);
     coupures = 0;
+    mortApres = null;
     coffre = {
       valeur: null,
       lire: async () => coffre.valeur,
@@ -110,6 +113,29 @@ describe.each([["chiffrés", true], ["en clair dans le HTTPS", false]])("message
     it("survit à une coupure réseau en pleine connexion", async () => {
       await new Pronote(coffre, sansPin).connecter(lireQr(), "1234");
       coupures = 1;
+      expect(await new Pronote(coffre, sansPin).cours(lundiDe(JEUDI))).toHaveLength(15);
+    });
+
+    it("garde le nouveau jeton même si l'appli meurt juste après l'avoir reçu", async () => {
+      await new Pronote(coffre, sansPin).connecter(lireQr(), "1234");
+      const premier = coffre.valeur!.token;
+      vi.stubGlobal("navigator", { onLine: false });
+      mortApres = "Authentification";
+      pronote.appels.length = 0;
+      await expect(new Pronote(coffre, sansPin).cours(lundiDe(JEUDI))).rejects.toMatchObject({ code: "hors-ligne" });
+      expect(pronote.appels.at(-1)).toBe("Authentification");
+      expect(coffre.valeur!.token).not.toBe(premier);
+      mortApres = null;
+      expect(await new Pronote(coffre, sansPin).cours(lundiDe(JEUDI))).toHaveLength(15);
+    });
+
+    it("n'use pas le jeton si on lui dit qu'il est trop tard", async () => {
+      await new Pronote(coffre, sansPin).connecter(lireQr(), "1234");
+      const premier = coffre.valeur!.token;
+      coffre.engager = () => { throw new Error("trop tard"); };
+      await expect(new Pronote(coffre, sansPin).cours(lundiDe(JEUDI))).rejects.toThrow("trop tard");
+      expect(coffre.valeur!.token).toBe(premier);
+      coffre.engager = undefined;
       expect(await new Pronote(coffre, sansPin).cours(lundiDe(JEUDI))).toHaveLength(15);
     });
 

@@ -20,6 +20,7 @@ import {
   SuspendedIPError,
 } from "@blockshub/pawnote-lts";
 
+import { creerSession } from "@/services/pronote/jeton";
 import { customFetcher } from "@/utils/pronote/fetcher";
 import type { CodeQr } from "@/utils/pronote/qrcode";
 
@@ -36,6 +37,8 @@ export interface Identifiants {
 export interface Coffre {
   lire: () => Promise<Identifiants | null>;
   ecrire: (identifiants: Identifiants) => Promise<void>;
+  /** Appelé juste avant la demande qui use le jeton. Peut l'empêcher en lançant une erreur. */
+  engager?: () => void;
 }
 
 /** Demande à l'élève le code PIN de sécurité de son compte (double authentification). */
@@ -127,7 +130,7 @@ export function rouvrirSession(coffre: Coffre, demanderPin: DemanderPin): Promis
       // Relu à chaque essai : un autre onglet a pu renouveler le jeton.
       const stored = await coffre.lire();
       if (!stored) throw new IdentifiantsPerdus();
-      const session = createSessionHandle(customFetcher);
+      const session = creerSession(token => coffre.ecrire({ ...stored, token }), coffre.engager);
 
       try {
         let refresh: RefreshInformation;

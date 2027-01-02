@@ -55,17 +55,14 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false,
-      workbox: {
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.ts",
+      injectManifest: {
         globPatterns: ["**/*.{js,css,html,svg,png,webp,woff2}"],
-        // Les vidéos se chargent à la demande, jamais d'avance.
-        globIgnores: ["videos/**"],
-        navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//],
-        cleanupOutdatedCaches: true,
-        // Sans ça, une nouvelle version attend que tous les onglets soient fermés.
-        skipWaiting: true,
-        clientsClaim: true,
-        importScripts: ["partage.js"],
+        // Les vidéos se chargent à la demande, jamais d'avance. Le badge ne sert qu'aux notifications.
+        globIgnores: ["videos/**", "icones/badge.png"],
+        rollupFormat: "iife",
       },
       manifest: {
         id: "/",

@@ -31,7 +31,7 @@ export default function APropos() {
           <section>
             <h2>Tes données</h2>
             <p>
-              Tout reste sur ton appareil : la clé donnée par PRONOTE, tes cours, tes notes, tes devoirs. Il n’y a ni base de données, ni statistiques, ni cookie.
+              Tout reste sur ton appareil : la clé donnée par PRONOTE, tes cours, tes notes, tes devoirs. Il n’y a ni statistiques, ni cookie, ni base de données où elles seraient copiées.
             </p>
             <p>
               Un navigateur n’a pas le droit de parler directement à PRONOTE. Tes demandes passent donc par un relais, hébergé par Vercel à Paris.
@@ -40,7 +40,11 @@ export default function APropos() {
             <p>
               Pour trouver ton établissement, ton navigateur interroge deux annuaires publics : celui des communes de l’État et celui de PRONOTE. Ils reçoivent la ville tapée, rien d’autre sur toi.
             </p>
-            <p>« Se déconnecter » efface tout de l’appareil.</p>
+            <p>
+              Si tu actives les notifs, notre serveur garde deux choses : l’adresse de livraison donnée par Apple, Google ou Mozilla, et les heures que tu as choisies. Ni nom, ni établissement.
+              À l’heure dite, il réveille ton téléphone. C’est lui qui va voir PRONOTE et qui écrit la notification. Les couper efface ces deux choses.
+            </p>
+            <p>« Se déconnecter » efface tout de l’appareil, et coupe les notifs.</p>
           </section>
           <section>
             <h2>Le code est à tout le monde</h2>

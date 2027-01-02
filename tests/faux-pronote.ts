@@ -54,6 +54,13 @@ export class FauxPronote {
   jetonQr: string | null = randomBytes(16).toString("hex");
   readonly jetons = new Map<string, string>();
   doubleAuth: { pin: string } | null = null;
+  /** Ce que les profs ajoutent en cours de route. */
+  readonly ajouts = { devoirs: [] as { matiere: string; texte: string; dans: number }[], notes: [] as { matiere: string; valeur: string; sujet: string }[] };
+  /** Comme le vrai, qui change ses numéros d'une session à l'autre. */
+  numeros = "";
+  /** « Droit à la déconnexion » : le soir, plus aucun devoir à l'écran. */
+  devoirsCaches = false;
+  vacances: [Date, Date][] = [];
   private readonly sessions = new Map<number, Session>();
   private suivante = 1_000_001;
   private readonly aujourdhui: Date;
@@ -187,7 +194,7 @@ export class FauxPronote {
           { N: "P1", G: 1, L: "Trimestre 1", dateDebut: date(this.lundi(-10)), dateFin: date(this.lundi(20)) },
           { N: "P2", G: 1, L: "Trimestre 2", dateDebut: date(this.lundi(20)), dateFin: date(this.lundi(30)) },
         ],
-        listeJoursFeries: { V: [] },
+        listeJoursFeries: { V: this.vacances.map(([debut, fin], i) => ({ N: `F${i}`, L: "Vacances", dateDebut: date(debut), dateFin: date(fin) })) },
       },
     };
   }
@@ -226,13 +233,19 @@ export class FauxPronote {
   }
 
   private devoirs() {
-    const pour = new Date(this.aujourdhui.getFullYear(), this.aujourdhui.getMonth(), this.aujourdhui.getDate() + 1);
+    if (this.devoirsCaches) return { ListeTravauxAFaire: { V: [] } };
+    const { aujourdhui: a } = this;
+    const devoirs = [
+      { matiere: "MATHEMATIQUES", texte: "<div>Exercice 12<br>page 40</div>", dans: 1 },
+      { matiere: "FRANCAIS", texte: "<div>Lire <b>Germinal</b><script>alert(1)</script></div>", dans: 1 },
+      ...this.ajouts.devoirs,
+    ].map((devoir, i) => ({ ...devoir, N: `${this.numeros}T${i + 1}` }));
     return {
       ListeTravauxAFaire: {
-        V: ["T1", "T2"].map((N, i) => ({
-          N, Matiere: { V: { N: "M", L: i ? "FRANCAIS" : "MATHEMATIQUES" } },
-          descriptif: { V: i ? "<div>Lire <b>Germinal</b><script>alert(1)</script></div>" : "<div>Exercice 12<br>page 40</div>" },
-          CouleurFond: "#000000", TAFFait: this.faits.get(N) ?? false, PourLe: date(pour),
+        V: devoirs.map(({ N, matiere, texte, dans }) => ({
+          N, Matiere: { V: { N: "M", L: matiere } },
+          descriptif: { V: texte },
+          CouleurFond: "#000000", TAFFait: this.faits.get(N) ?? false, PourLe: date(new Date(a.getFullYear(), a.getMonth(), a.getDate() + dans)),
           ListePieceJointe: { V: [] }, niveauDifficulte: 0, duree: 0, ListeThemes: { V: [] },
         })),
       },
@@ -240,8 +253,8 @@ export class FauxPronote {
   }
 
   private notes() {
-    const note = (N: string, matiere: string, V: string, coefficient: number, jours: number) => ({
-      N, note: { V }, bareme: { V: "20" }, baremeParDefaut: { V: "20" }, coefficient, commentaire: `Contrôle ${N}`,
+    const note = (N: string, matiere: string, V: string, coefficient: number, jours: number, commentaire = `Contrôle ${N}`) => ({
+      N: `${this.numeros}${N}`, note: { V }, bareme: { V: "20" }, baremeParDefaut: { V: "20" }, coefficient, commentaire,
       date: date(new Date(this.lundi().getTime() - jours * 86_400_000)),
       service: { V: { N: matiere, L: matiere } }, moyenne: { V: "11,5" }, noteMax: { V: "19" }, noteMin: { V: "4" },
     });
@@ -254,6 +267,7 @@ export class FauxPronote {
       listeDevoirs: { V: [
         note("N1", "MATHEMATIQUES", "12", 1, 30), note("N2", "MATHEMATIQUES", "15", 2, 9),
         note("N3", "FRANCAIS", "12,5", 1, 16), note("N4", "FRANCAIS", "|1", 1, 2),
+        ...this.ajouts.notes.map(({ matiere, valeur, sujet }, i) => note(`N${i + 5}`, matiere, valeur, 1, 0, sujet)),
       ] },
     };
   }

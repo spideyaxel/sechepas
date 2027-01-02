@@ -16,6 +16,7 @@ import type { CodeQr } from "@/utils/pronote/qrcode";
 
 import { calme, oublierApparence } from "./apparence";
 import { expliquer, INATTENDU, type Souci } from "./erreurs";
+import { oublierNotifs, suivre } from "./notifs";
 import { ecrire, lire, toutEffacer } from "./stockage";
 
 export interface Profil {
@@ -218,6 +219,11 @@ async function faireSynchro() {
       changerDonnees({ notes: { ...etat().donnees.notes, [actuelle.id]: notes } }, debut);
     });
     if (!souci) changerDonnees({ maj: maintenant }, debut);
+    if (!souci && debut === epoque) {
+      const { periodes, notes, devoirs } = etat().donnees;
+      const actuelle = getCurrentPeriod(periodes);
+      void api.calendrier().then(calendrier => suivre(actuelle && notes[actuelle.id], devoirs, calendrier, maintenant)).catch(() => {});
+    }
   } catch (erreur) {
     souci = erreur;
   }
@@ -329,5 +335,6 @@ function oublierTout() {
 export async function deconnecter() {
   oublierTout();
   onglets?.postMessage("deconnexion");
+  await oublierNotifs();
   await toutEffacer();
 }

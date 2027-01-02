@@ -8,6 +8,7 @@ import { Contenu, Fraicheur, rang, teinte, Vide } from "../composants/commun";
 import { ListeCours } from "../composants/Cours";
 import { LigneDevoir } from "../composants/Devoir";
 import { Entete } from "../composants/Entete";
+import { InvitationNotifs } from "../composants/Notifs";
 import type { Humeur } from "../composants/Mascotte";
 import { useMaintenant } from "../crochets";
 import { useEtat } from "../etat";
@@ -53,6 +54,7 @@ export function Aujourdhui() {
         <p className="niveau">{cherche ? "PRONOTE réfléchit." : reste > 0 ? <>Encore <strong>{duree(reste)}</strong> de cours aujourd’hui</> : total > 0 ? "Plus de cours aujourd’hui" : "Pas cours aujourd’hui"}</p>
       </Entete>
       <Contenu className="colonnes">
+        <InvitationNotifs />
         {journee && (
           <section>
             <h2><a {...lien("/cours")}>{quand === "aujourd’hui" ? "Ta journée" : `Ta journée de ${quand}`}<Icone nom="droite" taille={22} /></a></h2>

@@ -59,6 +59,12 @@ export class Pronote {
       session.user.authorizations.tabs.includes(onglet) ? appel(session) : Promise.resolve(vide));
   }
 
+  /** Les vacances et jours fériés, et le dernier jour de l'année scolaire. Donnés à l'ouverture de la session. */
+  calendrier() {
+    return this.avecSession(({ instance: { holidays, lastDate } }) =>
+      Promise.resolve({ vacances: holidays.map(({ startDate, endDate }) => ({ debut: startDate, fin: endDate })), fin: lastDate }));
+  }
+
   cours(lundi: Date) {
     return this.siOnglet(TabLocation.Timetable, [], session => fetchPronoteWeekTimetable(session, lundi));
   }

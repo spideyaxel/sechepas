@@ -33,7 +33,8 @@ const TRACES_DE_PRONOTE = /pronote|index.{0,3}ducation|adresse IP|site n'est pas
 const refuser = (statut: number, code: CodeRelais) =>
   new Response(JSON.stringify({ erreur: code }), { status: statut, headers: ENTETES });
 
-function vientDuSite(requete: Request): boolean {
+/** La demande vient d'une page de Sèchepas, pas d'un autre site. */
+export function vientDuSite(requete: Request): boolean {
   const hote = requete.headers.get("host");
   const origine = requete.headers.get("origin");
   if (!hote || !origine || !URL.canParse(origine) || new URL(origine).host !== hote) return false;

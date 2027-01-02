@@ -285,10 +285,20 @@ nav.recule .goutte-onglet { transition: --debut .42s cubic-bezier(.2, .9, .3, 1.
 .matieres table { margin: 0 1.15rem 1rem; width: calc(100% - 2.3rem); }
 .matieres td:last-child, .matieres th:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
 
+/* ---------------------------------------------------------------- Notifs */
+
+.invitation { position: relative; display: grid; justify-items: start; gap: .5rem; padding: 1.3rem 1.25rem 1.35rem; border-radius: 2rem 2rem 2rem .6rem; background: var(--bleu-fonce); color: #fff; }
+.invitation h2 { max-width: calc(100% - 6rem); margin: 0; }
+.invitation p { max-width: min(30rem, 100% - 4.8rem); }
+.invitation > .mascotte { position: absolute; right: 1rem; top: -1.1rem; }
+.invitation .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .6rem; }
+.invitation .plus-tard { min-height: 2.75rem; padding: 0 .9rem; color: #fff; font-weight: 650; text-decoration: underline; text-underline-offset: .25em; }
+
 /* -------------------------------------------------------------- Réglages */
 
 .reglages { display: grid; gap: 1.25rem; max-width: 42rem; }
 .reglages > section, .installer { display: grid; justify-items: start; gap: .9rem; }
+.reglages .souci { color: var(--rouge); font-weight: 650; }
 .reglages > .installer { padding: 1.35rem 1.25rem 1.4rem; border-radius: 2rem 2rem 2rem .6rem; background: var(--jaune); color: var(--nuit); }
 .encres { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; width: 100%; max-width: 25rem; }
 .encres button { display: grid; justify-items: center; gap: .4rem; padding: .7rem .1rem .6rem; border-radius: var(--goutte-petite); font-size: .8rem; font-weight: 650; transition: background .2s, transform .5s var(--ressort); }
@@ -334,7 +344,8 @@ nav.recule .goutte-onglet { transition: --debut .42s cubic-bezier(.2, .9, .3, 1.
   .balayable { margin-inline: -3rem; padding-inline: 3rem; }
   .entete .etire { max-width: 46rem; }
   .colonnes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.75rem 3rem; align-items: start; }
-  .colonnes section:first-child:nth-last-child(3) { grid-row: span 2; }
+  .colonnes > section:nth-last-child(3):not(.invitation) { grid-row: span 2; }
+  .invitation { grid-column: 1 / -1; }
   .gouttes { flex-wrap: wrap; margin: 0; padding: 0 0 1rem; }
   .goutte-note { flex: 1 1 9.6rem; max-width: 13rem; }
   .devoirs, .groupe { max-width: 52rem; }

@@ -12,7 +12,7 @@ export interface Phrase {
 export const aLieu = (cours: Course) => cours.status !== CourseStatus.CANCELED;
 
 const TROIS_HEURES = 3 * 60 * 60 * 1000;
-const majuscule = (texte: string) => texte.charAt(0).toUpperCase() + texte.slice(1);
+export const majuscule = (texte: string) => texte.charAt(0).toUpperCase() + texte.slice(1);
 
 export function coursEnCours(cours: Course[], maintenant: Date) {
   return cours.find(c => aLieu(c) && c.from <= maintenant && maintenant < c.to);
@@ -26,6 +26,10 @@ const nommer = (cours: Course) => {
   const matiere = getShortSubjectName(cours.subject);
   return cours.status === CourseStatus.EVALUATED ? ["Contrôle", `de ${matiere}`] : [matiere];
 };
+
+/** Le cas qui change une matinée : le premier cours de la journée saute. */
+export const coursSaute = (cours: Course[], suivant: Course) => cours.find(c => !aLieu(c) && joursEntre(c.from, suivant.from) === 0 && c.from < suivant.from
+  && !cours.some(autre => aLieu(autre) && joursEntre(autre.from, c.from) === 0 && autre.from < c.from));
 
 export function phraseDuMoment(cours: Course[], maintenant: Date): Phrase {
   const actuel = coursEnCours(cours, maintenant);
@@ -43,9 +47,7 @@ export function phraseDuMoment(cours: Course[], maintenant: Date): Phrase {
   }
   if (!suivant) return { lignes: ["Aucun cours", "en vue"], precision: "Profite, ça ne dure jamais." };
 
-  // Le cas qui change une matinée : le premier cours de la journée saute.
-  const saute = cours.find(c => !aLieu(c) && joursEntre(c.from, suivant.from) === 0 && c.from < suivant.from
-    && !cours.some(autre => aLieu(autre) && joursEntre(autre.from, c.from) === 0 && autre.from < c.from));
+  const saute = coursSaute(cours, suivant);
   const precision = saute
     ? `${getShortSubjectName(saute.subject)} de ${heure(saute.from)} est annulé. Rendors-toi.`
     : suivant.teacher ? `Avec ${suivant.teacher}, jusqu’à ${heure(suivant.to)}.` : undefined;

@@ -13,6 +13,7 @@
 - **Cours** : par jour ou par semaine, avec les cours annulés, modifiés et les contrôles bien visibles.
 - **Devoirs** : triés par urgence, à cocher (PRONOTE est prévenu), plus tes devoirs perso.
 - **Notes** : moyennes, évolution et simulateur « et si j'ai 14 au prochain contrôle ».
+- **Notifs** : nouvelles notes et nouveaux devoirs, aux heures choisies. Rien de neuf ? La notif est muette et donne le prochain cours.
 - **Hors ligne** : tout ce qui a déjà été chargé reste lisible.
 - **Connexion** : on choisit sa ville et son établissement, Sèchepas montre les trois gestes en images, ouvre le vrai PRONOTE (ou l’ENT) à la page qui a le QR code, et on revient avec une capture d’écran. Sur iPhone, l’appli installée demande dans quel navigateur l’ouvrir : c’est là que l’élève est déjà connecté à son ENT. Bloqué ? On dit ce qu’on voit, il dit quoi faire. Jamais de mot de passe.
 
@@ -34,7 +35,7 @@ L'interface est donc refaite avec React et Vite, et **la logique de Papillon est
 | `services/pronote`, `services/shared` | Papillon, adapté : lecture des cours, devoirs, notes, reconnexion par jeton |
 | `services/mock` | Papillon, adapté : données de la démo |
 | `utils/grades`, `utils/subjects`, `utils/format`, `utils/pronote` | Papillon, adapté : moyennes, noms des matières, mise en forme |
-| `src`, `relais`, `api`, `dessins`, `tests` | Sèchepas |
+| `src`, `relais`, `notifs`, `api`, `dessins`, `tests` | Sèchepas |
 
 La communication avec PRONOTE passe par [`@blockshub/pawnote-lts`](https://github.com/BlocksHub/Pawnote-LTS), la même bibliothèque que Papillon.
 
@@ -47,13 +48,30 @@ session, clés et jeton     transmet, oublie
 
 Le navigateur garde **toute** la session PRONOTE : numéro, clé de chiffrement, compteur, jeton. Le relais ne fait que transmettre et ne retient rien. Deux demandes peuvent donc tomber sur deux instances Vercel différentes : `tests/pronote.test.ts` le vérifie en alternant deux relais à chaque appel, face à un faux PRONOTE qui parle le protocole chiffré.
 
+### Notifications
+
+```
+18 h ──► /api/reveil ──► Apple, Google ou Mozilla ──► service worker du téléphone ──► PRONOTE (par le relais)
+         réveille        livre, sans pouvoir lire     compare, écrit la notification
+```
+
+Les jetons PRONOTE ne quittent pas l'appareil, donc le serveur ne peut pas aller voir les notes. Il réveille les téléphones, et chacun fait son propre point (`src/sw.ts`, `src/point.ts`).
+
+- **Ce que le serveur garde** : l'adresse de livraison de l'abonné, sa clé de chiffrement publique, ses heures et une date de pause. Rien d'autre (`notifs/fiches.ts`). Tout tient dans le nom d'un fichier d'un Vercel Blob privé. « Couper les notifs » et « Se déconnecter » l'effacent ; une adresse où plus personne ne répond est effacée à la tournée suivante.
+- **Ses clés d'envoi** : fabriquées par la fonction à la première demande, rangées dans le même Blob. Elles ne sont ni dans le code, ni sur GitHub.
+- **Une notif à chaque réveil** : iOS et Chrome l'exigent. S'il n'y a rien de neuf, elle est muette et donne le prochain cours. Pendant les vacances, le téléphone demande lui-même une pause.
+- **Le jeton** : il ne sert qu'une fois et change à chaque connexion, et Safari coupe un service worker au bout de 10 secondes. Le nouveau est donc mis à l'abri dès qu'il arrive (`services/pronote/jeton.ts`), et passé 4,5 secondes le téléphone renonce plutôt que de commencer une connexion.
+- **Si le téléphone n'a pas le temps** : le message suit le [format déclaratif d'Apple](https://webkit.org/blog/16535/meet-declarative-web-push/), qui contient un texte de secours.
+- **Jamais la note dans la notif** : un écran verrouillé se lit par-dessus l'épaule.
+
 ### Sécurité
 
 - **Relais** : HTTPS seulement, deux types d'adresses acceptés (la page `mobile.eleve.html` et `appelfonction`), adresses locales et privées refusées après résolution DNS, connexion à l'adresse vérifiée, aucune redirection suivie, réponse limitée à 4 Mo.
 - **Accès** : uniquement les demandes du site (origine et `Sec-Fetch-Site`). Ça bloque les autres sites. Un programme hors navigateur peut imiter ces en-têtes, d'où la limite : 300 demandes par minute et par adresse IP, un peu plus lors d'une rafale. Elle est large, car tout un lycée peut partager la même adresse.
-- **Rien n'est enregistré** : ni base, ni fichier, ni `console.log`. Les demandes passent dans le corps d'un `POST`, donc rien de personnel dans les adresses que Vercel peut journaliser. Le relais voit les messages passer : PRONOTE ne les chiffre pas toujours en plus du HTTPS.
+- **Le relais n'enregistre rien** : ni base, ni fichier, ni `console.log`. Les demandes passent dans le corps d'un `POST`, donc rien de personnel dans les adresses que Vercel peut journaliser. Le relais voit les messages passer : PRONOTE ne les chiffre pas toujours en plus du HTTPS.
 - **Seule trace** : au-delà de 20 demandes par minute, un compteur partagé entre instances (Runtime Cache de Vercel), rangé sous une empreinte de l'adresse IP. Il s'efface en une minute.
 - **Sur l'appareil** : IndexedDB. « Se déconnecter » efface tout, dans tous les onglets.
+- **Notifications** : mêmes règles d'accès que le relais, 40 demandes par minute et par adresse. On n'écrit qu'aux services d'Apple, Google, Mozilla et Microsoft. La tournée (`/api/reveil`) n'a pas d'adresse publique.
 - **CSP stricte** : aucun script ni style extérieur. Deux appels extérieurs permis, depuis le navigateur et sans rien de personnel : l’annuaire des communes (`geo.api.gouv.fr`) et celui des établissements PRONOTE (`index-education.com`). Le texte des devoirs n'est jamais inséré comme du HTML.
 
 ### Le QR code sur un téléphone
@@ -86,13 +104,14 @@ npm run verif     # types, tests, compilation
 npm run ecrans    # parcourt tous les écrans dans Chrome (après npm run build)
 ```
 
-Aucune variable d'environnement, aucun secret. Vercel lit `vercel.json`.
+Aucun secret dans le dépôt. Vercel lit `vercel.json`. Pour les notifications, il faut un Vercel Blob **privé** relié au projet : Vercel ajoute alors lui-même `BLOB_READ_WRITE_TOKEN`. Sans lui, tout le reste marche.
 
 ## Limites connues
 
 - Espace **élève** seulement, pas parent ni prof.
 - La connexion complète n'a été vérifiée que face au faux PRONOTE des tests, pas sur un vrai compte. Le relais en ligne ouvre bien une session sur le [serveur de démonstration officiel](https://demo.index-education.net/pronote/) (PRONOTE 2026.2.9), sans aller jusqu'à l'identification.
 - L'affichage et la connexion ont été essayés avec WebKit 2.52, le moteur de Safari, mais pas sur un vrai iPhone. Les adresses qui ouvrent Chrome, Opera ou Firefox viennent du [code de Telegram pour iOS](https://github.com/TelegramMessenger/Telegram-iOS/blob/master/submodules/OpenInExternalAppUI/Sources/OpenInOptions.swift). Si l'une d'elles ne marche plus, il reste « copier le lien ».
+- Les notifications ont été essayées dans Chrome, pas sur un vrai iPhone. Il leur faut iOS 16.4 et l'appli sur l'écran d'accueil. Elles arrivent à un quart d'heure près : c'est la précision de l'offre gratuite de Vercel.
 - Un serveur PRONOTE peut refuser les connexions venant de Vercel, ou couper une session si l'adresse IP du relais change.
 - PRONOTE n'a pas d'accès public documenté : une mise à jour peut casser la connexion.
 - L'offre gratuite de Vercel est réservée à un usage non commercial.

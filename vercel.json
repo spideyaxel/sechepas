@@ -4,7 +4,15 @@
   "buildCommand": "npm run verif",
   "outputDirectory": "dist",
   "regions": ["cdg1"],
-  "functions": { "api/relais.ts": { "maxDuration": 20 } },
+  "functions": {
+    "api/relais.ts": { "maxDuration": 20 },
+    "api/notifs.ts": { "maxDuration": 20 },
+    "api/reveil.ts": { "maxDuration": 60, "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
+  },
+  "schedules": {
+    "semaine": { "schedule": "0 12,16,18,20 * * 1-5", "timezone": "Europe/Paris", "function": "api/reveil" },
+    "dimanche": { "schedule": "0 18 * * 0", "timezone": "Europe/Paris", "function": "api/reveil" }
+  },
   "rewrites": [{ "source": "/((?!api/|assets/|icones/|videos/).*)", "destination": "/index.html" }],
   "headers": [
     {
@@ -32,7 +40,7 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
     },
     {
-      "source": "/(sw\\.js|partage\\.js|index\\.html|theme\\.js)",
+      "source": "/(sw\\.js|index\\.html|theme\\.js)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
     }
   ]
